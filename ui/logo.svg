@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 256 256">
+<title>Slapfold</title>
+<defs>
+<linearGradient id="front" x2=".25" y2="1"><stop stop-color="#ff3816"/><stop offset=".17" stop-color="#fc2406"/><stop offset="1" stop-color="#e61700"/></linearGradient>
+<linearGradient id="foil" gradientUnits="userSpaceOnUse" x1="182" y1="185" x2="210" y2="223">
+<stop stop-color="#271746"/><stop offset=".1" stop-color="#5954d8"/><stop offset=".19" stop-color="#008eea"/><stop offset=".29" stop-color="#13faff"/><stop offset=".39" stop-color="#a5ff9a"/><stop offset=".47" stop-color="#fff554"/><stop offset=".56" stop-color="#ff913e"/><stop offset=".65" stop-color="#ff3497"/><stop offset=".77" stop-color="#9745f3"/><stop offset=".89" stop-color="#38cdfc"/><stop offset="1" stop-color="#fff6aa"/></linearGradient>
+<linearGradient id="shine" x1="0" y1=".9" x2="1" y2=".15"><stop stop-color="#fff" stop-opacity=".7"/><stop offset=".33" stop-color="#fff" stop-opacity="0"/><stop offset=".57" stop-color="#fff" stop-opacity=".35"/><stop offset=".85" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="white" stop-opacity=".6"/></linearGradient>
+<linearGradient id="curl" gradientUnits="userSpaceOnUse" x1="157" y1="164" x2="181" y2="191">
+<stop stop-color="#fff"/><stop offset=".38" stop-color="#fff9ee"/><stop offset=".68" stop-color="#e0d5ca"/><stop offset=".88" stop-color="#a89691"/><stop offset="1" stop-color="#fffdf4"/></linearGradient>
+<path id="base" d="M21 72 Q21 52 41 52 H99 Q107 52 111 60 L118 72 H218 Q236 72 236 90 V212 Q236 226 222 226 H36 Q21 226 21 211Z"/>
+<path id="panel" d="M98 226 C140 223 139 175 173 166 C207 158 235 158 236 121 V212 Q236 226 222 226Z"/>
+</defs>
+<g transform="translate(0 -9) rotate(-7 128 139)">
+<use href="#base" fill="#ed2104" stroke="#fffdfa" stroke-width="14" stroke-linejoin="round"/>
+<path d="M21 105 Q22 91 40 91 H217 Q236 91 236 111 V124 C236 159 170 224 98 226 H36 Q21 226 21 211Z" fill="url(#front)"/>
+<path d="M26 102 Q30 90 44 90 H215 Q227 90 231 101 Q227 96 214 96 H44 Q30 96 26 102" fill="#ff5930" opacity=".75"/>
+<use href="#panel" fill="url(#foil)"/><use href="#panel" fill="url(#shine)"/>
+<path d="M98 226 C154 225 234 192 236 121 C236 155 165 220 98 226" fill="#28173d" opacity=".56"/>
+<path d="M98 226 C142 224 128 170 166 160 C194 152 233 162 236 121 C235 149 196 176 166 198 C141 216 120 226 98 226Z" fill="url(#curl)" stroke="#fff8eb" stroke-width=".65"/>
+</g></svg>
