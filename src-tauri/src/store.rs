@@ -1,0 +1,184 @@
+//! The list of folders Slapfold has changed, and the files it keeps for each one.
+
+use crate::folder::{self, Before};
+use crate::look::{Kind, Look, Shape};
+use image::{ImageFormat, RgbaImage};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+/// Big enough for the largest desktop icon on a sharp screen.
+const LAYER: usize = 256;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Entry {
+    pub id: String,
+    pub path: PathBuf,
+    pub look: Look,
+    /// Frames per second, for foil that moves.
+    pub fps: Option<u32>,
+    pub before: Before,
+    pub stamp: Option<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct List {
+    pub folders: Vec<Entry>,
+    /// Start the desktop player again after a restart.
+    #[serde(default = "yes")]
+    pub at_login: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+pub struct Store {
+    pub dir: PathBuf,
+    pub list: List,
+}
+
+pub fn dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("SLAPFOLD_DATA") {
+        return d.into();
+    }
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/Application Support/Slapfold")
+}
+
+pub fn png(im: &RgbaImage) -> Vec<u8> {
+    let mut b = Cursor::new(Vec::new());
+    im.write_to(&mut b, ImageFormat::Png).expect("writing to memory can't fail");
+    b.into_inner()
+}
+
+impl Store {
+    pub fn open() -> Result<Store, String> {
+        let dir = dir();
+        let list = match fs::read(dir.join("folders.json")) {
+            // A list that can't be read is an error, never an empty list: saving over it would lose every Undo.
+            Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("The list of folders is damaged: {e}"))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => List { folders: Vec::new(), at_login: true },
+            Err(e) => return Err(e.to_string()),
+        };
+        Ok(Store { dir, list })
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        let write = || {
+            fs::create_dir_all(&self.dir)?;
+            let new = self.dir.join("folders.json.new");
+            fs::write(&new, serde_json::to_vec_pretty(&self.list)?)?;
+            fs::rename(new, self.dir.join("folders.json"))
+        };
+        write().map_err(|e: std::io::Error| format!("The list of folders couldn't be saved: {e}"))
+    }
+
+    pub fn files(&self, id: &str) -> PathBuf {
+        self.dir.join("icons").join(id)
+    }
+
+    /// Puts an icon on a folder and remembers how to undo it.
+    pub fn put(&mut self, path: &Path, icon: &RgbaImage, look: &Look, shape: Option<&Shape>, fps: Option<u32>) -> Result<(), String> {
+        let path = path.canonicalize().map_err(|_| "This folder can't be found.")?;
+        folder::check(&path)?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        let id = format!("{:x}", now.as_nanos());
+        let files = self.files(&id);
+        let fail = |e: std::io::Error| format!("The icon couldn't be saved: {e}");
+        fs::create_dir_all(&files).map_err(fail)?;
+        let bytes = png(icon);
+        fs::write(files.join("icon.png"), &bytes).map_err(fail)?;
+        let fps = fps.filter(|_| look.kind == Kind::Foil).and_then(|f| shape.map(|s| (f, s)));
+        if let Some((_, s)) = fps {
+            let l = s.resized(LAYER).layers(look);
+            for (name, im) in [("under", &l.under), ("mask", &l.mask), ("over", &l.over)] {
+                fs::write(files.join(name).with_extension("png"), png(im)).map_err(fail)?;
+            }
+        }
+
+        // If our own icon is still on it, keep the original to go back to rather than our last one.
+        let ours = self.list.folders.iter().position(|e| e.path == path);
+        let still_ours = ours.is_some_and(|i| folder::stamp(&path).is_none() || folder::stamp(&path) == self.list.folders[i].stamp);
+        let before = if let Some(i) = ours.filter(|_| still_ours) {
+            let mut b = self.list.folders[i].before.clone();
+            folder::replace(&path, &bytes)?;
+            if let Some(old) = &b.icon {
+                let to = files.join("before");
+                fs::copy(old, &to).map_err(fail)?;
+                b.icon = Some(to);
+            }
+            b
+        } else {
+            let mut b = folder::set(&path, &bytes, &files.join("before"))?;
+            if let Some(i) = ours {
+                b.git = b.git.or(self.list.folders[i].before.git.clone());
+            }
+            b
+        };
+        let old = ours.map(|i| self.list.folders.remove(i));
+        let stamp = folder::stamp(&path);
+        self.list.folders.insert(0, Entry { id, path, look: look.clone(), fps: fps.map(|f| f.0), before, stamp });
+        self.save()?;
+        if let Some(old) = old {
+            let _ = fs::remove_dir_all(self.files(&old.id));
+        }
+        Ok(())
+    }
+
+    pub fn undo(&mut self, id: &str) -> Result<(), String> {
+        let i = self.list.folders.iter().position(|e| e.id == id).ok_or("This folder isn't on the list.")?;
+        let e = &self.list.folders[i];
+        // Another folder in the same Git project may still need the ignore line, so hand it over.
+        let project = e.before.git.as_deref().and_then(|exclude| exclude.ancestors().nth(3));
+        let heir = project.and_then(|p| self.list.folders.iter().position(|o| o.id != id && o.path.starts_with(p)));
+        folder::undo(&e.path, &e.before, e.stamp.as_deref(), heir.is_some())?;
+        if let Some(j) = heir {
+            self.list.folders[j].before.git = self.list.folders[i].before.git.clone();
+        }
+        let gone = self.list.folders.remove(i);
+        self.save()?;
+        let _ = fs::remove_dir_all(self.files(&gone.id));
+        Ok(())
+    }
+
+    /// Puts our icon back on a folder that lost it.
+    pub fn again(&mut self, id: &str) -> Result<(), String> {
+        let files = self.files(id);
+        let e = self.list.folders.iter_mut().find(|e| e.id == id).ok_or("This folder isn't on the list.")?;
+        let bytes = fs::read(files.join("icon.png")).map_err(|_| "The saved icon is missing.")?;
+        folder::replace(&e.path, &bytes)?;
+        e.stamp = folder::stamp(&e.path);
+        self.save()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::studio::{named, Studio};
+
+    #[test]
+    fn changing_a_sticker_twice_still_undoes_to_the_start() {
+        let d = std::env::temp_dir().join(format!("slapfold-store-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let folder = d.join("Taxes");
+        fs::create_dir_all(&folder).unwrap();
+        let mut s = Store { dir: d.join("data"), list: List { folders: Vec::new(), at_login: true } };
+        let mut studio = Studio::default();
+        studio.open(include_bytes!("../icons/128x128.png")).unwrap();
+        for (look, fps) in [("sticker", None), ("foil", Some(24)), ("sticker", Some(24))] {
+            let look = named(look).unwrap();
+            let icon = studio.paint(&look, 256, 0.0).unwrap();
+            studio.paint(&look, crate::look::FULL, 0.0).unwrap();
+            s.put(&folder, &icon, &look, studio.shape(), fps).unwrap();
+            assert_eq!(s.list.folders.len(), 1);
+            assert_eq!(s.list.folders[0].fps, fps.filter(|_| look.kind == Kind::Foil));
+            assert_eq!(fs::read_dir(s.dir.join("icons")).unwrap().count(), 1);
+        }
+        s.undo(&s.list.folders[0].id.clone()).unwrap();
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        assert_eq!(fs::read_dir(s.dir.join("icons")).unwrap().count(), 0);
+        fs::remove_dir_all(d).unwrap();
+    }
+}
