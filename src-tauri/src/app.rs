@@ -1,0 +1,287 @@
+//! The window, and everything it can ask for.
+//!
+//! Every command runs away from the main thread. macOS can stop to ask "may Slapfold use your Desktop?"
+//! at any file, and the window has to keep drawing while that question is on screen.
+
+use crate::look::{Look, FULL};
+use crate::store::{self, Store};
+use crate::studio::{Opened, Studio};
+use crate::{folder, login, player};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri_plugin_dialog::DialogExt;
+
+type Desk<'a> = State<'a, Mutex<Studio>>;
+type Said<T> = Result<T, String>;
+
+/// Things dropped on the Dock icon, held until the window asks for them.
+#[derive(Default)]
+struct Waiting(Mutex<Vec<PathBuf>>);
+
+/// Pictures the window turns into PNG first, because macOS already knows how to read them.
+const BY_WINDOW: [&str; 4] = ["svg", "heic", "heif", "avif"];
+const PICTURES: [&str; 13] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "svg", "heic", "heif", "avif", "jfif"];
+
+/// Two changes at once could each save a list that is missing the other's folder.
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    static BUSY: Mutex<()> = Mutex::new(());
+    BUSY.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn ending(p: &Path) -> String {
+    p.extension().unwrap_or_default().to_string_lossy().to_lowercase()
+}
+
+fn name(p: &Path) -> String {
+    p.file_name().unwrap_or_default().to_string_lossy().replace(':', "/")
+}
+
+#[derive(Serialize)]
+struct Dropped {
+    folders: Vec<PathBuf>,
+    picture: Option<PathBuf>,
+    convert: bool,
+    other: usize,
+}
+
+/// Sorts dropped things into folders and a picture.
+#[tauri::command(async)]
+fn sort_out(paths: Vec<PathBuf>) -> Dropped {
+    let (folders, files): (Vec<_>, Vec<_>) = paths.into_iter().partition(|p| p.is_dir());
+    let (mut pictures, other): (Vec<_>, Vec<_>) = files.into_iter().partition(|p| PICTURES.contains(&ending(p).as_str()));
+    let picture = (!pictures.is_empty()).then(|| pictures.swap_remove(0));
+    let convert = picture.as_ref().is_some_and(|p| BY_WINDOW.contains(&ending(p).as_str()));
+    Dropped { folders, picture, convert, other: other.len() }
+}
+
+#[tauri::command(async)]
+fn waiting(held: State<Waiting>) -> Vec<PathBuf> {
+    std::mem::take(&mut *held.0.lock().unwrap())
+}
+
+fn read_picture(path: &Path) -> Said<Vec<u8>> {
+    if !PICTURES.contains(&ending(path).as_str()) {
+        return Err("This kind of file isn't a picture.".into());
+    }
+    if std::fs::metadata(path).map_err(|_| "This picture can't be found.")?.len() > 200_000_000 {
+        return Err("This picture is too big. Try one under 200 MB.".into());
+    }
+    std::fs::read(path).map_err(|e| format!("This picture can't be read: {e}"))
+}
+
+#[tauri::command(async)]
+fn picture_bytes(path: PathBuf) -> Said<Response> {
+    read_picture(&path).map(Response::new)
+}
+
+#[tauri::command(async)]
+fn open_picture(path: PathBuf, studio: Desk) -> Said<Opened> {
+    studio.lock().unwrap().open(&read_picture(&path)?)
+}
+
+/// For pictures that came from the window itself, such as a pasted one.
+#[tauri::command(async)]
+fn open_bytes(request: Request, studio: Desk) -> Said<Opened> {
+    match request.body() {
+        InvokeBody::Raw(b) => studio.lock().unwrap().open(b),
+        _ => Err("No picture arrived.".into()),
+    }
+}
+
+/// Raw pixels, ready for a canvas.
+#[tauri::command(async)]
+fn preview(look: Look, size: usize, t: f32, studio: Desk) -> Said<Response> {
+    Ok(Response::new(studio.lock().unwrap().paint(&look, size, t)?.into_raw()))
+}
+
+#[tauri::command(async)]
+fn choose_picture(app: AppHandle) -> Option<PathBuf> {
+    app.dialog().file().add_filter("Pictures", &PICTURES).blocking_pick_file()?.into_path().ok()
+}
+
+#[tauri::command(async)]
+fn choose_folders(app: AppHandle) -> Vec<PathBuf> {
+    let picked = app.dialog().file().blocking_pick_folders().unwrap_or_default();
+    picked.into_iter().filter_map(|p| p.into_path().ok()).collect()
+}
+
+#[tauri::command(async)]
+fn save_png(app: AppHandle, look: Look, studio: Desk) -> Said<Option<String>> {
+    let Some(p) = app.dialog().file().set_file_name("sticker.png").add_filter("PNG", &["png"]).blocking_save_file() else {
+        return Ok(None);
+    };
+    let p = p.into_path().map_err(|e| e.to_string())?;
+    let icon = studio.lock().unwrap().paint(&look, FULL, 0.0)?;
+    std::fs::write(&p, store::png(&icon)).map_err(|e| format!("The picture couldn't be saved: {e}"))?;
+    Ok(Some(name(&p)))
+}
+
+#[derive(Serialize)]
+struct Outcome {
+    done: Vec<String>,
+    failed: Vec<(String, String)>,
+}
+
+#[tauri::command(async)]
+fn put(folders: Vec<PathBuf>, look: Look, fps: Option<u32>, studio: Desk) -> Said<Outcome> {
+    let _one = one_at_a_time();
+    let mut studio = studio.lock().unwrap();
+    let icon = studio.paint(&look, FULL, 0.0)?;
+    let mut store = Store::open()?;
+    let mut out = Outcome { done: Vec::new(), failed: Vec::new() };
+    for f in &folders {
+        match store.put(f, &icon, &look, studio.shape(), fps) {
+            Ok(()) => out.done.push(name(f)),
+            Err(e) => out.failed.push((name(f), e)),
+        }
+    }
+    login::follow(&store)?;
+    Ok(out)
+}
+
+#[derive(Serialize)]
+struct Last {
+    look: Look,
+    fps: Option<u32>,
+}
+
+#[tauri::command(async)]
+fn last_look() -> Said<Option<Last>> {
+    Ok(Store::open()?.list.last.map(|(look, fps)| Last { look, fps }))
+}
+
+#[derive(Serialize)]
+struct Row {
+    id: String,
+    name: String,
+    place: String,
+    fps: Option<u32>,
+    /// `on`, `lost` when something wiped the icon, or `gone` when the folder has moved.
+    state: &'static str,
+}
+
+#[derive(Serialize)]
+struct Folders {
+    rows: Vec<Row>,
+    at_login: bool,
+    settled: bool,
+    /// Finder said no when the player asked where the icons are.
+    blocked: bool,
+}
+
+#[tauri::command(async)]
+fn folders() -> Said<Folders> {
+    let s = Store::open()?;
+    let home = std::env::var("HOME").unwrap_or_default();
+    let row = |e: &store::Entry| Row {
+        id: e.id.clone(),
+        name: name(&e.path),
+        place: e.path.parent().map(|p| p.to_string_lossy().replacen(&home, "~", 1)).unwrap_or_default(),
+        fps: e.fps.filter(|_| e.moves()),
+        state: if !e.path.is_dir() {
+            "gone"
+        } else if folder::has_icon(&e.path) {
+            "on"
+        } else {
+            "lost"
+        },
+    };
+    let blocked = s.list.folders.iter().any(|e| e.moves())
+        && std::fs::read_to_string(s.dir.join("player.json")).is_ok_and(|t| t.contains("-1743"));
+    Ok(Folders { rows: s.list.folders.iter().map(row).collect(), at_login: s.list.at_login, settled: login::settled(), blocked })
+}
+
+#[tauri::command(async)]
+fn thumb(id: String) -> Said<Response> {
+    let s = Store::open()?;
+    let e = s.list.folders.iter().find(|e| e.id == id).ok_or("Not on the list.")?;
+    let im = image::open(s.files(&e.id).join("icon.png")).map_err(|e| e.to_string())?;
+    Ok(Response::new(store::png(&im.thumbnail(96, 96).into_rgba8())))
+}
+
+#[tauri::command(async)]
+fn undo(id: String) -> Said<()> {
+    let _one = one_at_a_time();
+    let mut s = Store::open()?;
+    s.undo(&id)?;
+    login::follow(&s)
+}
+
+#[tauri::command(async)]
+fn put_back(id: String) -> Said<()> {
+    let _one = one_at_a_time();
+    let mut s = Store::open()?;
+    s.again(&id)?;
+    login::follow(&s)
+}
+
+#[tauri::command(async)]
+fn at_login(on: bool) -> Said<()> {
+    let _one = one_at_a_time();
+    let mut s = Store::open()?;
+    s.list.at_login = on;
+    s.save()?;
+    login::follow(&s)
+}
+
+#[tauri::command(async)]
+fn show_folder(id: String) -> Said<()> {
+    let s = Store::open()?;
+    let e = s.list.folders.iter().find(|e| e.id == id).ok_or("Not on the list.")?;
+    std::process::Command::new("/usr/bin/open").arg("-R").arg(&e.path).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn open_permission() -> Said<()> {
+    let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation";
+    std::process::Command::new("/usr/bin/open").arg(page).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(Mutex::new(Studio::default()))
+        .manage(Waiting::default())
+        .invoke_handler(tauri::generate_handler![
+            sort_out,
+            waiting,
+            picture_bytes,
+            open_picture,
+            open_bytes,
+            preview,
+            choose_picture,
+            choose_folders,
+            save_png,
+            put,
+            last_look,
+            folders,
+            thumb,
+            undo,
+            put_back,
+            at_login,
+            show_folder,
+            open_permission
+        ])
+        .setup(|app| {
+            // Carry on with folders that were moving before, for example after an update.
+            if !player::running() {
+                if let Ok(s) = Store::open() {
+                    let _ = login::follow(&s);
+                }
+            }
+            app.get_webview_window("main").map(|w| w.show()).transpose()?;
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("Slapfold couldn't open its window")
+        .run(|app, event| {
+            if let RunEvent::Opened { urls } = event {
+                let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
+                app.state::<Waiting>().0.lock().unwrap().extend(paths);
+                let _ = app.emit("waiting", ());
+            }
+        });
+}

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slapfold</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="empty">
+<header data-tauri-drag-region>
+  <img src="logo.svg" alt="" width="18" height="18" data-tauri-drag-region>
+  <span data-tauri-drag-region>Slapfold</span>
+  <button id="open-list" type="button" hidden>Your folders <b id="count"></b></button>
+</header>
+
+<main>
+  <section class="mat" id="mat" aria-label="Preview">
+    <div class="start">
+      <img src="logo.svg" alt="" width="184" height="184">
+      <h1>Drop a picture here</h1>
+      <p>A logo, a drawing, a photo. Anything goes.</p>
+      <button id="choose" class="main" type="button">Choose a picture</button>
+    </div>
+    <canvas id="big" width="512" height="512" role="img" aria-label="Your sticker"></canvas>
+    <div class="sizes" aria-hidden="true">
+      <span class="tile light"><canvas data-size="64"></canvas><canvas data-size="32"></canvas></span>
+      <span class="tile dark"><canvas data-size="64"></canvas><canvas data-size="32"></canvas></span>
+    </div>
+    <button id="change" class="quiet" type="button">Change picture</button>
+  </section>
+
+  <aside>
+    <div class="scroll">
+      <p id="busy" class="note" hidden>The background is busy, so the whole picture became the sticker. For a cut-out shape, use a picture with a plain or see-through background.</p>
+
+      <fieldset class="looks">
+        <legend>Look</legend>
+        <label><input type="radio" name="kind" value="sticker" checked><canvas width="128" height="128"></canvas>Sticker</label>
+        <label><input type="radio" name="kind" value="foil"><canvas width="128" height="128"></canvas>Foil</label>
+        <label><input type="radio" name="kind" value="original"><canvas width="128" height="128"></canvas>Original</label>
+      </fieldset>
+
+      <div data-for="foil">
+        <fieldset class="presets"><legend>Foil</legend><div id="presets"></div></fieldset>
+        <div class="row">
+          <label for="moving"><b>Make it move</b><small>On your desktop. Inside Finder windows it stays still.</small></label>
+          <input id="moving" type="checkbox" role="switch" checked>
+        </div>
+        <div class="row" id="fps" role="radiogroup" aria-labelledby="fps-name">
+          <b id="fps-name">Frames per second</b><div class="fps">
+          <label><input type="radio" name="fps" value="12"><span>12</span></label>
+          <label><input type="radio" name="fps" value="24" checked><span>24</span></label>
+          <label><input type="radio" name="fps" value="30"><span>30</span></label></div>
+        </div>
+      </div>
+
+      <div data-for="sticker foil">
+        <label class="slide"><b>Border width</b><input type="range" id="padding" min="0" max="100"></label>
+        <div class="row" role="radiogroup" aria-labelledby="border-name">
+          <b id="border-name">Border color</b><div class="border">
+          <label title="Pick for me"><input type="radio" name="border" value="" checked><span>Auto</span></label>
+          <label title="White"><input type="radio" name="border" value="#ffffff"><i class="white"></i></label>
+          <label title="Black"><input type="radio" name="border" value="#15171c"><i class="black"></i></label>
+          <label title="Your own color"><input type="radio" name="border" value="own"><input type="color" id="own" value="#2742f0" aria-label="Your own color"></label></div>
+        </div>
+      </div>
+
+      <details data-for="foil">
+        <summary>Adjust the foil</summary>
+        <label class="slide">Shine<input type="range" data-foil="shine" min="0" max="100"></label>
+        <label class="slide">Glitter<input type="range" data-foil="glitter" min="0" max="100"></label>
+        <label class="slide">Swirl<input type="range" data-foil="swirl" min="0" max="100"></label>
+        <label class="slide">Band size<input type="range" data-foil="wave" min="0" max="100"></label>
+        <label class="slide">Direction<input type="range" data-foil="angle" min="0" max="100"></label>
+        <label class="slide">Plain edge<input type="range" data-foil="edge" min="0" max="100"></label>
+        <button id="shuffle" class="quiet" type="button">Shuffle the pattern</button>
+      </details>
+    </div>
+
+    <footer>
+      <p>Now drop a folder here</p>
+      <button id="folders" class="main" type="button">Choose a folder</button>
+      <button id="save" class="quiet" type="button">Save as a picture</button>
+    </footer>
+  </aside>
+</main>
+
+<div id="drop" hidden><p></p></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="list" aria-labelledby="list-title">
+  <div class="top"><h2 id="list-title">Your folders</h2><button id="close-list" class="quiet" type="button">Done</button></div>
+  <div id="blocked" class="note" hidden>
+    <p>Moving stickers need to know where your icons are. Turn on Finder under Slapfold in your Mac's Automation settings.</p>
+    <button id="allow" type="button">Open settings</button>
+  </div>
+  <ul id="rows"></ul>
+  <label class="row" id="login-row"><span><b>Keep stickers moving after a restart</b><small id="login-note"></small></span><input id="login" type="checkbox" role="switch"></label>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

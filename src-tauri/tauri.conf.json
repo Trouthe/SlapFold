@@ -10,11 +10,12 @@
         "label": "main",
         "title": "Slapfold",
         "width": 900,
-        "height": 620,
+        "height": 690,
         "minWidth": 760,
         "minHeight": 540,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
+        "trafficLightPosition": { "x": 16, "y": 22 },
         "visible": false
       }
     ],
@@ -24,7 +25,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": ["app"],
     "category": "Utility",
     "copyright": "MIT License",
     "shortDescription": "Turn any picture into a folder icon",
