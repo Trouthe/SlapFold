@@ -22,9 +22,23 @@ pub struct Entry {
     pub stamp: Option<String>,
 }
 
+impl Entry {
+    /// Stickers only move on the desktop. Anywhere else the same foil stands still.
+    pub fn moves(&self) -> bool {
+        self.fps.is_some() && self.path.parent().is_some_and(|p| Some(p) == desktop().as_deref())
+    }
+}
+
+fn desktop() -> Option<PathBuf> {
+    PathBuf::from(std::env::var_os("HOME")?).join("Desktop").canonicalize().ok()
+}
+
 #[derive(Default, Serialize, Deserialize)]
 pub struct List {
     pub folders: Vec<Entry>,
+    /// The look used last, and its frames per second if it moved.
+    #[serde(default)]
+    pub last: Option<(Look, Option<u32>)>,
     /// Start the desktop player again after a restart.
     #[serde(default = "yes")]
     pub at_login: bool,
@@ -58,7 +72,7 @@ impl Store {
         let list = match fs::read(dir.join("folders.json")) {
             // A list that can't be read is an error, never an empty list: saving over it would lose every Undo.
             Ok(b) => serde_json::from_slice(&b).map_err(|e| format!("The list of folders is damaged: {e}"))?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => List { folders: Vec::new(), at_login: true },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => List { at_login: true, ..Default::default() },
             Err(e) => return Err(e.to_string()),
         };
         Ok(Store { dir, list })
@@ -118,6 +132,7 @@ impl Store {
         };
         let old = ours.map(|i| self.list.folders.remove(i));
         let stamp = folder::stamp(&path);
+        self.list.last = Some((look.clone(), fps.as_ref().map(|f| f.0)));
         self.list.folders.insert(0, Entry { id, path, look: look.clone(), fps: fps.map(|f| f.0), before, stamp });
         self.save()?;
         if let Some(old) = old {
@@ -164,7 +179,7 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         let folder = d.join("Taxes");
         fs::create_dir_all(&folder).unwrap();
-        let mut s = Store { dir: d.join("data"), list: List { folders: Vec::new(), at_login: true } };
+        let mut s = Store { dir: d.join("data"), list: List::default() };
         let mut studio = Studio::default();
         studio.open(include_bytes!("../icons/128x128.png")).unwrap();
         for (look, fps) in [("sticker", None), ("foil", Some(24)), ("sticker", Some(24))] {
