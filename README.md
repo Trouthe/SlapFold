@@ -23,6 +23,7 @@ Pick **Foil** and your sticker gets a holographic edge. Turn on **Make it move**
 
 <div align="center">
 <img src="docs/foil.webp" width="860" alt="Four stickers with shimmering foil edges in rainbow, oil slick, sunset and gold.">
+<br><br>
 </div>
 
 There are seven foils: Rainbow, Oil slick, Pearl, Gold leaf, Chrome, Sunset and Volt. You can change the shine, glitter and swirl, or press **Shuffle** for a new pattern.
@@ -38,11 +39,9 @@ There are seven foils: Rainbow, Oil slick, Pearl, Gold leaf, Chrome, Sunset and 
 
 ## Get it
 
-| | |
-|---|---|
-| **Mac** | Works today. The first download is being prepared. Until then you can [build it yourself](#build-it-yourself). |
-| **Windows** | Coming next |
-| **Linux** | After that |
+- **Mac:** works today. The first download is being prepared. Until then you can [build it yourself](#build-it-yourself).
+- **Windows:** coming next.
+- **Linux:** after that.
 
 ## Questions
 
