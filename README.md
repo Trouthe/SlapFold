@@ -1,0 +1,111 @@
+<div align="center">
+
+<img src="ui/logo.svg" width="150" alt="">
+
+# Slapfold
+
+**Turn any picture into a folder icon.**<br>
+Free, tiny, and done in three steps.
+
+<img src="docs/hero.png" width="860" alt="Four plain blue folders on the left. On the right, the same folders as stickers: a cat, a game controller, a coffee mug and a cactus.">
+
+</div>
+
+## How it works
+
+<img src="docs/steps.png" alt="Step 1: drop a picture. Step 2: pick a look. Step 3: drop your folder.">
+
+Slapfold cuts out your picture for you and gives it a clean sticker edge. No editing, no settings to learn.
+
+## Make it shine
+
+Pick **Foil** and your sticker gets a holographic edge. Turn on **Make it move** and it shimmers on your desktop.
+
+<div align="center">
+<img src="docs/foil.webp" width="860" alt="Four stickers with shimmering foil edges in rainbow, oil slick, sunset and gold.">
+</div>
+
+There are seven foils: Rainbow, Oil slick, Pearl, Gold leaf, Chrome, Sunset and Volt. You can change the shine, glitter and swirl, or press **Shuffle** for a new pattern.
+
+## The whole app is one window
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.png">
+  <img src="docs/app-light.png" width="760" alt="The Slapfold window. A cat sticker with a rainbow foil edge is on the left, and the choices for its look are on the right.">
+</picture>
+</div>
+
+## Get it
+
+| | |
+|---|---|
+| **Mac** | Works today. The first download is being prepared. Until then you can [build it yourself](#build-it-yourself). |
+| **Windows** | Coming next |
+| **Linux** | After that |
+
+## Questions
+
+**Does it touch the files in my folder?**<br>
+No. It adds one hidden icon file, and that's all.
+
+**Can I go back?**<br>
+Yes. Open **Your folders** and press **Undo**. If the folder had a different icon before, that one comes back.
+
+**Which pictures work best?**<br>
+Logos and drawings on a plain or see-through background get a proper cut-out shape. A busy photo works too, but it keeps its full square with rounded corners. You can use PNG, JPG, WebP, SVG, HEIC, GIF, BMP and TIFF.
+
+**Will moving stickers slow my computer down?**<br>
+They are built not to. Twenty of them with the same foil use about 25 MB of memory, and they pause whenever a window covers your desktop. You can also choose 12, 24 or 30 frames per second, or keep them still.
+
+**Why does my sticker stand still inside a Finder window?**<br>
+Stickers only move on the desktop. Everywhere else you see the same sticker, standing still.
+
+**Why does my Mac ask for permission?**<br>
+Slapfold needs to reach the folders you choose. For moving stickers it also asks Finder where your icons are, so each sticker stays on its folder.
+
+**Does it send my pictures anywhere?**<br>
+No. Everything happens on your computer. There is no account and no tracking.
+
+## Build it yourself
+
+You need a Mac with [Rust](https://rustup.rs), [Node.js](https://nodejs.org) and Apple's command line tools (`xcode-select --install`).
+
+```sh
+git clone https://github.com/Trouthe/SlapFold.git
+cd SlapFold
+npm install
+npm run build
+```
+
+The last lines tell you where `Slapfold.app` is. Drag it into your Applications folder.
+
+<details>
+<summary><b>For developers</b></summary>
+
+<br>
+
+Slapfold is written in Rust with a small [Tauri](https://tauri.app) window. The interface is plain HTML, CSS and JavaScript.
+
+| File | What it does |
+|---|---|
+| `src-tauri/src/art.rs` | Finds the artwork in a picture |
+| `src-tauri/src/look.rs` | Draws the sticker, its outline and its shadow |
+| `src-tauri/src/foil.rs` | Draws the foil, as a loop with no visible join |
+| `src-tauri/src/folder.rs` | Sets and undoes folder icons |
+| `src-tauri/src/player.rs` | Plays moving stickers on the desktop |
+| `ui/` | The window |
+
+`npm test` runs the tests. The app can also be used from a terminal:
+
+```sh
+slapfold make cat.png icon.png foil        # save an icon as a picture
+slapfold set cat.png ~/Desktop/Cats foil 24 # put it on a folder, moving at 24 fps
+slapfold undo ~/Desktop/Cats
+```
+
+</details>
+
+## License
+
+[MIT](LICENSE). Use it, change it, share it.
