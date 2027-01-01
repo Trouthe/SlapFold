@@ -3,6 +3,8 @@
 mod app;
 mod art;
 mod foil;
+#[cfg(not(target_os = "macos"))]
+mod frames;
 mod git;
 mod grid;
 mod login;

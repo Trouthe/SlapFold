@@ -3,7 +3,6 @@
 pub mod folder;
 pub mod player;
 
-use image::{imageops, ImageBuffer, Rgba, RgbaImage};
 use std::ffi::OsStr;
 use std::io::{Error, Result};
 use std::os::windows::{ffi::OsStrExt, process::CommandExt};
@@ -119,21 +118,4 @@ pub fn start_player() -> Result<()> {
     let mut c = Command::new(std::env::current_exe()?);
     c.arg("--player").creation_flags(DETACHED_PROCESS).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     c.spawn().map(|_| ())
-}
-
-/// Resizes a picture to `n` by `n`. Colours come back multiplied by their opacity, which keeps
-/// see-through pixels from darkening the edges.
-fn resize(im: &RgbaImage, n: usize) -> Vec<[f32; 4]> {
-    let px = im.pixels().flat_map(|p| {
-        let a = p[3] as f32 / 255.0;
-        [p[0] as f32 / 255.0 * a, p[1] as f32 / 255.0 * a, p[2] as f32 / 255.0 * a, a]
-    });
-    let im: ImageBuffer<Rgba<f32>, Vec<f32>> = ImageBuffer::from_raw(im.width(), im.height(), px.collect()).expect("the same size");
-    let im = imageops::resize(&im, n as u32, n as u32, imageops::FilterType::CatmullRom);
-    im.pixels().map(|p| [0, 1, 2, 3].map(|c| p[c].clamp(0.0, p[3].clamp(0.0, 1.0)))).collect()
-}
-
-/// A picture as Windows draws it: blue, green, red, opacity.
-pub fn bgra(im: &RgbaImage, n: usize) -> Vec<u8> {
-    resize(im, n).iter().flat_map(|p| [p[2], p[1], p[0], p[3]].map(|v| (v * 255.0 + 0.5) as u8)).collect()
 }

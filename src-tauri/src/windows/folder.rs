@@ -3,7 +3,8 @@
 //! A custom icon is a line in a hidden file called `desktop.ini` that points at an `.ico` file.
 //! Explorer remembers icons by file name, so every sticker gets a new one.
 
-use super::{resize, wide};
+use super::wide;
+use crate::frames::resize;
 use crate::git;
 use crate::store;
 use image::RgbaImage;
