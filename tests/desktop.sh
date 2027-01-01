@@ -59,6 +59,17 @@ osascript -e 'tell application id "io.github.trouthe.slapfold" to quit' 2>/dev/n
 sleep 2; save mac-2-moving
 pgrep -qf "slapfold --player"; check "the player carries on without the window" $?
 
+# To macOS the player is Slapfold too, so it gets these requests and has to pass them on.
+windows() { pgrep -x slapfold | wc -l | tr -d ' ' }
+$out/click ask ~/Desktop/Picture.png; waitfor 10 zsh -c '[[ $(pgrep -x slapfold | wc -l) -eq 2 ]]'
+check "a right-click opens the window while stickers are moving" $?
+sleep 3; save mac-3-right-click-again
+open -a $app; open -a $app ~/Desktop/Picture.png; $out/click ask ~/Desktop/Picture.png; sleep 3
+[[ $(windows) -eq 2 ]]; check "asking again uses the same window" $?
+pkill -f "MacOS/slapfold$"; sleep 1
+open -a $app; waitfor 10 zsh -c '[[ $(pgrep -x slapfold | wc -l) -eq 2 ]]'; check "opening the app shows its window while stickers are moving" $?
+pkill -f "MacOS/slapfold$"; sleep 1
+
 wipe $cats; waitfor 25 has $cats; check "a wiped sticker comes back by itself" $?
 wipe $cats; sleep 20; ! has $cats; check "but not when it goes twice, in case someone meant it" $?
 

@@ -685,6 +685,7 @@ pub fn run() {
     app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     let door: Retained<Door> = unsafe { msg_send![Door::alloc(mtm), init] };
     app.setDelegate(Some(ProtocolObject::from_ref(&*door)));
+    super::on_right_click(to_window);
     let p: P = Box::leak(Box::new(Player {
         mtm,
         places: Ask::new("return {name of every folder of desktop, desktop position of every folder of desktop}"),
