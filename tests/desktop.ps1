@@ -29,7 +29,11 @@ public static class Desk {
   [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
   [DllImport("user32")] static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
   // Build machines like to report their own problems in the middle of the screen.
-  public static bool Tidy() { var w = FindWindow("#32770", "System Properties"); return w != IntPtr.Zero && PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); }
+  public static bool Tidy() {
+    var any = false;
+    foreach (var t in new[] { "Performance Options", "System Properties" }) { var w = FindWindow("#32770", t); any |= w != IntPtr.Zero && PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); }
+    return any;
+  }
   // Windows counts an unseen border of about 8 pixels as part of the window.
   public static bool Fits(IntPtr w, Rectangle area) { Rect r; area.Inflate(10, 10); return GetWindowRect(w, out r) && area.Contains(Rectangle.FromLTRB(r.L, r.T, r.R, r.B)); }
   public static List<Rectangle> Stickers() {
