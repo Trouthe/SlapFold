@@ -10,7 +10,8 @@ use block2::RcBlock;
 use image::imageops::{self, FilterType};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::AnyObject;
-use objc2::{msg_send, AllocAnyThread, MainThreadMarker, MainThreadOnly};
+use objc2::runtime::ProtocolObject;
+use objc2::{define_class, msg_send, AllocAnyThread, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::*;
 use objc2_core_foundation::{CFData, CFDictionary, CFNumber, CFRetained, CFString, CGFloat, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::*;
@@ -21,13 +22,16 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::os::fd::AsRawFd;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::ptr::NonNull;
 use std::rc::Rc;
 use std::time::Instant;
 
 /// Sent by the app whenever the list of folders changes.
 pub const CHANGED: &str = "io.github.trouthe.slapfold.changed";
+/// Sent by the player to a window that is already open, with a list of pictures.
+const OPEN: &str = "io.github.trouthe.slapfold.open";
 const COLS: usize = 16;
 
 // ---------------------------------------------------------------- timers
@@ -615,6 +619,60 @@ pub fn nudge() {
     unsafe { c.postNotificationName_object_userInfo_deliverImmediately(&NSString::from_str(CHANGED), None, None, true) };
 }
 
+// ---------------------------------------------------------------- opening the app while the player runs
+
+define_class!(
+    /// To macOS the player and the window are the same app, and it asks whichever started first to open
+    /// again or to open a picture. After a restart that is always the player, so it passes that on.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    struct Door;
+
+    unsafe impl NSObjectProtocol for Door {}
+
+    unsafe impl NSApplicationDelegate for Door {
+        #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
+        fn open_again(&self, _app: &NSApplication, _visible: bool) -> bool {
+            to_window(Vec::new());
+            false
+        }
+
+        #[unsafe(method(application:openURLs:))]
+        fn open_these(&self, _app: &NSApplication, urls: &NSArray<NSURL>) {
+            to_window(urls.iter().filter_map(|u| u.path()).map(|p| p.to_string().into()).collect());
+        }
+    }
+);
+
+/// Brings the window to the front, or opens one. It gets these pictures, if there are any.
+pub fn to_window(paths: Vec<PathBuf>) {
+    let Some(name) = NSBundle::mainBundle().bundleIdentifier() else { return };
+    let me = std::process::id() as i32;
+    let copies = NSRunningApplication::runningApplicationsWithBundleIdentifier(&name);
+    if let Some(window) = copies.iter().find(|a| a.processIdentifier() != me && !a.isTerminated()) {
+        let list = NSString::from_str(&serde_json::to_string(&paths).unwrap_or_default());
+        let c = NSDistributedNotificationCenter::defaultCenter();
+        unsafe { c.postNotificationName_object_userInfo_deliverImmediately(&NSString::from_str(OPEN), Some(&list), None, true) };
+        window.unhide();
+        window.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
+    } else if let Some(app) = super::bundle() {
+        // Waiting for it means that a second click finds the window this one opened.
+        let _ = Command::new("/usr/bin/open").arg("-n").arg("-a").arg(app).args(paths).status();
+    }
+}
+
+/// Calls `f` in the window whenever the player passes something on. The list is often empty.
+pub fn on_passed_on(f: impl Fn(Vec<PathBuf>) + 'static) {
+    let heard = RcBlock::new(move |n: NonNull<NSNotification>| {
+        let list = unsafe { n.as_ref() }.object().and_then(|o| o.downcast::<NSString>().ok());
+        f(list.and_then(|l| serde_json::from_str(&l.to_string()).ok()).unwrap_or_default())
+    });
+    let c = NSDistributedNotificationCenter::defaultCenter();
+    let keep = unsafe { c.addObserverForName_object_queue_usingBlock(Some(&NSString::from_str(OPEN)), None, None, &heard) };
+    // It has to last as long as the app does.
+    std::mem::forget(keep);
+}
+
 pub fn run() {
     // Only one player at a time. The lock goes away by itself when this program ends.
     let Ok(mut lock) = lock_file() else { return };
@@ -625,6 +683,8 @@ pub fn run() {
     let mtm = MainThreadMarker::new().expect("the main thread");
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+    let door: Retained<Door> = unsafe { msg_send![Door::alloc(mtm), init] };
+    app.setDelegate(Some(ProtocolObject::from_ref(&*door)));
     let p: P = Box::leak(Box::new(Player {
         mtm,
         places: Ask::new("return {name of every folder of desktop, desktop position of every folder of desktop}"),

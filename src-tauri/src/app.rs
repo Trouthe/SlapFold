@@ -247,7 +247,8 @@ fn arrived(app: &AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
 pub fn run(dropped: Vec<PathBuf>) {
     let dropped = dropped.into_iter().filter(|p| p.exists()).collect();
     let app = tauri::Builder::default();
-    // A Mac only ever opens one copy. Windows opens another each time, so that one hands over and leaves.
+    // Windows opens another copy each time, so that one hands over and leaves. A Mac asks one that is
+    // already running, which can be the player.
     #[cfg(windows)]
     let app = app.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
         arrived(app, args.iter().skip(1).map(|a| Path::new(&cwd).join(a)))
@@ -286,6 +287,11 @@ pub fn run(dropped: Vec<PathBuf>) {
             });
             let handle = app.handle().clone();
             system::on_right_click(move |paths| arrived(&handle, paths));
+            #[cfg(target_os = "macos")]
+            player::on_passed_on({
+                let handle = app.handle().clone();
+                move |paths| arrived(&handle, paths)
+            });
             app.get_webview_window("main").map(|w| w.show()).transpose()?;
             Ok(())
         })

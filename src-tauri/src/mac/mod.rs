@@ -76,6 +76,12 @@ pub fn on_right_click(f: impl Fn(Vec<PathBuf>) + Send + Sync + 'static) {
     std::mem::forget(menu);
 }
 
+/// The app as people see it, rather than the program inside it.
+fn bundle() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Path::to_path_buf)
+}
+
 /// Terminals already see what the app prints.
 pub fn use_terminal() {}
 
