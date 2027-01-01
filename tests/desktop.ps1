@@ -23,6 +23,9 @@ public static class Desk {
   [DllImport("user32")] static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32")] static extern void keybd_event(byte k, byte s, uint f, UIntPtr e);
   [DllImport("user32")] public static extern bool SetProcessDPIAware();
+  [DllImport("kernel32")] static extern bool QueryProcessCycleTime(IntPtr p, out ulong n);
+  public static ulong Cycles(IntPtr p) { ulong n; QueryProcessCycleTime(p, out n); return n; }
+  public static void Ctrl(bool down) { keybd_event(0x11, 0, down ? 0u : 2u, UIntPtr.Zero); }
   public static List<Rectangle> Stickers() {
     var all = new List<Rectangle>();
     EnumWindows((w, l) => {
@@ -65,6 +68,28 @@ function Moves($r) {
   $g = [Desk]::Gap($a, $b); $a.Dispose(); $b.Dispose(); return $g
 }
 
+# Ordinary processor times miss work this short, so cycles are counted instead. Percent of one core.
+$speed = (Get-CimInstance Win32_Processor | Select-Object -First 1).MaxClockSpeed * 1e6
+function Cost($process, $seconds) {
+  $a = [Desk]::Cycles($process.Handle); Start-Sleep $seconds; $b = [Desk]::Cycles($process.Handle)
+  return ($b - $a) / $seconds / $speed * 100
+}
+# Drags from one spot to another. Returns how many stickers were showing halfway.
+function Drag($x, $y, $tx, $ty, $shot) {
+  [Desk]::Move($x, $y); Start-Sleep -Milliseconds 300
+  [Desk]::Button($true); Start-Sleep -Milliseconds 120
+  for ($i = 1; $i -le 20; $i++) { [Desk]::Move($x + ($tx - $x) * $i / 20, $y + ($ty - $y) * $i / 20); Start-Sleep -Milliseconds 15 }
+  Start-Sleep -Milliseconds 100
+  if ($shot) { Save $shot }
+  $n = [Desk]::Stickers().Count
+  [Desk]::Button($false)
+  [void](Wait-For 4 { [Desk]::Stickers().Count -eq 3 })
+  Start-Sleep 1
+  return $n
+}
+function Near($x, $y) { @([Desk]::Stickers() | Where-Object { [math]::Abs($_.X + 24 - $x) -lt 90 -and [math]::Abs($_.Y + 24 - $y) -lt 90 }) }
+function LoginItem { (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -ErrorAction SilentlyContinue).Slapfold }
+
 Write-Host "Windows $([Environment]::OSVersion.Version), screen $($screen.Width)x$($screen.Height), explorer: $((Get-Process explorer -ErrorAction SilentlyContinue | Measure-Object).Count)"
 (New-Object -ComObject Shell.Application).MinimizeAll()
 Start-Sleep 1
@@ -103,9 +128,8 @@ if ($here) {
   Check "they move ($([math]::Round($g, 2)))" ($g -gt 0.5)
 
   # What it costs
-  $player.Refresh(); $cpu = $player.TotalProcessorTime.TotalMilliseconds
-  Start-Sleep 6
-  $player.Refresh(); $used = ($player.TotalProcessorTime.TotalMilliseconds - $cpu) / 6000 * 100
+  $used = Cost $player 5
+  $player.Refresh()
   Write-Host ("  {0:n2}% of one core, {1:n1} MB private, {2:n1} MB in use" -f $used, ($player.PrivateMemorySize64 / 1MB), ($player.WorkingSet64 / 1MB))
 
   # A window on top hides them, and they stop working
@@ -116,30 +140,38 @@ if ($here) {
   Save "4-covered"
   $b = [Desk]::Shot($r[0]); $c = $b.GetPixel(24, 24); $b.Dispose()
   Check "a window covers them completely" ($c.R -eq 0 -and $c.G -eq 0 -and $c.B -eq 128)
-  $player.Refresh(); $cpu = $player.TotalProcessorTime.TotalMilliseconds
-  Start-Sleep 4
-  $player.Refresh(); $used = ($player.TotalProcessorTime.TotalMilliseconds - $cpu) / 4000 * 100
+  $used = Cost $player 4
   Write-Host ("  covered: {0:n2}% of one core" -f $used)
   $form.Close(); [System.Windows.Forms.Application]::DoEvents()
   Start-Sleep 1
   Check "they carry on when it closes" ((Moves $r[0]) -gt 0.5)
 
-  # Drag one to an empty spot
-  $from = $r[0]; $x = $from.X + 24; $y = $from.Y + 24; $tx = $x + 420; $ty = $y + 260
-  [Desk]::Move($x, $y); Start-Sleep -Milliseconds 300
-  [Desk]::Button($true); Start-Sleep -Milliseconds 120
-  for ($i = 1; $i -le 20; $i++) { [Desk]::Move($x + ($tx - $x) * $i / 20, $y + ($ty - $y) * $i / 20); Start-Sleep -Milliseconds 15 }
-  Save "5-dragging"
-  $during = [Desk]::Stickers().Count
-  [Desk]::Button($false)
-  $back = Wait-For 4 { [Desk]::Stickers().Count -eq 3 }
-  Start-Sleep 1
+  # Drag one while another window is in front, which is when Windows is the least helpful
+  $form = New-Object System.Windows.Forms.Form
+  $form.StartPosition = "Manual"; $form.Bounds = New-Object System.Drawing.Rectangle 700, 480, 260, 160
+  $form.Show(); $form.Activate(); [System.Windows.Forms.Application]::DoEvents(); Start-Sleep 1
+  $one = $r | Sort-Object Y | Select-Object -Skip 1 -First 1
+  $during = Drag ($one.X + 24) ($one.Y + 24) 520 300 "5-dragging"
+  $form.Close(); [System.Windows.Forms.Application]::DoEvents()
   Save "6-dropped"
-  $now = [Desk]::Stickers()
-  $far = @($now | Where-Object { [math]::Abs($_.X + 24 - $tx) -lt 90 -and [math]::Abs($_.Y + 24 - $ty) -lt 90 })
   Check "the dragged sticker hides while it moves" ($during -eq 2)
-  Check "it comes back where it was dropped" ($back -and $far.Count -eq 1)
-  if ($far.Count -eq 1) { Check "and moves there" ((Moves $far[0]) -gt 0.5) }
+  $there = Near 520 300
+  Check "it comes back where it was dropped" ($there.Count -eq 1)
+  if ($there.Count -eq 1) { Check "and moves there" ((Moves $there[0]) -gt 0.5) }
+
+  # Select two and drag them together
+  $top = [Desk]::Stickers() | Sort-Object Y | Select-Object -First 1
+  [Desk]::Move($top.X + 24, $top.Y + 24); [Desk]::Button($true); [Desk]::Button($false); Start-Sleep -Milliseconds 700
+  [Desk]::Ctrl($true); [Desk]::Move($there[0].X + 24, $there[0].Y + 24); [Desk]::Button($true); [Desk]::Button($false); [Desk]::Ctrl($false)
+  Start-Sleep -Milliseconds 700
+  $during = Drag ($top.X + 24) ($top.Y + 24) ($top.X + 224) ($top.Y + 104) "6-dragging-two"
+  Save "6-dropped-two"
+  Check "two selected stickers hide together" ($during -eq 1)
+  Check "and both land in the right place" ((Near ($top.X + 224) ($top.Y + 104)).Count -eq 1 -and (Near 720 380).Count -eq 1)
+
+  # Something that has no sticker
+  $during = Drag 38 30 850 120
+  Check "stickers stay put while something else is dragged" ($during -eq 3)
 
   # Win+D
   [Desk]::Move(5, 5)
@@ -155,15 +187,30 @@ Check "they come back after Explorer restarts" (Wait-For 25 { [Desk]::Stickers()
 Start-Sleep 1
 Save "8-explorer-again"
 
+Start-Process $app "--stop" -Wait
+Check "the player stops when asked" ($player.WaitForExit(3000))
+
+# Opening the app starts the player again, now and after every restart
+$window = Start-Process $app "`"$picture`"" -PassThru
+Check "opening the app starts the stickers" (Wait-For 20 { [Desk]::Stickers().Count -eq 3 })
+Start-Sleep 5
+Save "9-app"
+Check "they will start at login" ((LoginItem) -like "*slapfold.exe*--player")
+[void]$window.CloseMainWindow()
+Check "the app closes" ($window.WaitForExit(5000))
+Start-Sleep 1
+Check "stickers carry on without it" ([Desk]::Stickers().Count -eq 3)
+
 # Undo, and take it all off again
 foreach ($f in $folders) { Start-Process $app -ArgumentList "undo", "`"$f`"" -Wait -WindowStyle Hidden }
 Check "undo leaves nothing behind" (@($folders | Where-Object { Get-ChildItem -Force $_ }).Count -eq 0)
-Check "the player stops by itself when nothing is left" ($player.WaitForExit(5000))
+Check "the player stops by itself when nothing is left" (Wait-For 5 { -not (Get-Process slapfold -ErrorAction SilentlyContinue) })
 Start-Sleep 1
-Save "9-undone"
+Save "10-undone"
 
 Start-Process (Join-Path $env:LOCALAPPDATA "Slapfold\uninstall.exe") "/S" -Wait
 Check "it uninstalls" (Wait-For 15 { -not (Test-Path $app) })
+Check "and no longer starts at login" (-not (LoginItem))
 Remove-Item -Recurse -Force $folders
 
 Write-Host "`n--- player"
