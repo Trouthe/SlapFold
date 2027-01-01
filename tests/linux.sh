@@ -28,7 +28,7 @@ for i in range(60): ImageDraw.Draw(im).ellipse((i * 97 % 1280, i * 53 % 800, i *
 im.save('/tmp/wall.png')"
 
 Xvfb :77 -screen 0 1280x800x24 +extension GLX +extension Composite >/dev/null 2>&1 & screen=$!
-sleep 1; openbox >/dev/null 2>&1 & manager=$!; sleep 1
+sleep 1; dbus-update-activation-environment --all; openbox >/dev/null 2>&1 & manager=$!; sleep 1
 
 # ------------------------------------------------ file managers
 look_in() { # NAME DESKTOP COMMAND...
@@ -58,16 +58,16 @@ look_in nautilus GNOME nautilus --new-window
 look_in dolphin KDE dolphin
 look_in caja MATE caja --no-desktop
 look_in pcmanfm-qt LXQt pcmanfm-qt
-# The menu of a picture, which is the green one here. The click lands in the middle of it.
+# The menu of a picture, which is the green one here. Dolphin shows no small version of it, so its place is given.
 menu_of() { # NAME DESKTOP COMMAND...
   local name=$1; export XDG_CURRENT_DESKTOP=$2; shift 2
   "$@" "$HOME/Pictures" >/dev/null 2>&1 & local app=$!
-  wait_for 20 -gt 300 green; sleep 2
+  wait_for 6 -gt 300 green >/dev/null; sleep 2
   xdotool mousemove $(python3 -c "
 from PIL import Image
 im = Image.open('/tmp/now.png').convert('RGB'); w = im.width
 at = [(i % w, i // w) for i, (r, g, b) in enumerate(im.getdata()) if g > 180 and r < 40 and b < 80]
-print(sum(x for x, _ in at) // len(at), sum(y for _, y in at) // len(at))") click 3
+print(*([sum(a) // len(at) for a in zip(*at)] or (585, 235)))") click 3
   sleep 2; save "$name-5-menu"; kill $app; wait $app 2>/dev/null; sleep 1
 }
 mkdir -p "$HOME/Pictures"; cp /tmp/leaf.png "$HOME/Pictures/"
