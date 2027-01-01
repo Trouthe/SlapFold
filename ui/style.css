@@ -28,6 +28,11 @@ canvas, img { display: block; }
 /* top bar: leaves room for the window's own buttons */
 header { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 84px; font-weight: 600; border-bottom: 1px solid var(--line); }
 header button { margin-left: auto; }
+/* Windows already has a title bar with the name on it */
+.windows header { overflow: hidden; }
+.windows header img, .windows header span { display: none; }
+.windows:has(#open-list[hidden]) { grid-template-rows: 0 1fr; }
+.windows:has(#open-list[hidden]) header { border: 0; }
 header b { color: var(--cobalt); }
 
 button { font: inherit; font-weight: 550; color: var(--ink); background: var(--fill); border: 0; border-radius: 8px; padding: 7px 14px; white-space: nowrap; }

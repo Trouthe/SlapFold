@@ -3,6 +3,8 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (q) => document.querySelector(q);
 const $$ = (q) => [...document.querySelectorAll(q)];
+const WINDOWS = navigator.userAgent.includes("Windows");
+document.body.classList.toggle("windows", WINDOWS);
 
 const FOILS = {
   Rainbow: { colors: ["#ff5fa0", "#ffb84d", "#f4f36a", "#5df2a0", "#4fc3ff", "#a878ff"], shift: 10, wave: 52, swirl: 46, angle: 58, shine: 60, glitter: 45, edge: 26 },
@@ -163,10 +165,10 @@ function slap() {
 const put = attempt(async (folders) => {
   if (!folders.length) return;
   if (!ready) return say("Drop a picture first, then the folder.");
-  const { done, failed } = await invoke("put", { folders, look, fps: moving() ? fps() : null });
+  const { done, moving: live, failed } = await invoke("put", { folders, look, fps: moving() ? fps() : null });
   if (done.length) slap();
   if (failed.length) say(`${failed[0][0]}: ${failed[0][1]}`, true);
-  else if (moving() && !folders.some((f) => /\/Desktop\/[^/]+\/?$/.test(f))) say("Done. It stays still here, because stickers only move on the desktop.", true);
+  else if (moving() && !live) say("Done. It stays still here, because stickers only move on the desktop.", true);
   else say(done.length === 1 ? `Done. “${done[0]}” has its sticker.` : `Done. ${done.length} folders have their stickers.`);
   await list();
   // macOS asks its question a moment later. If the answer was no, say so here rather than leaving a still sticker.
@@ -206,7 +208,7 @@ listen("tauri://drag-drop", attempt(async ({ payload }) => {
   await take(payload.paths);
 }));
 
-// Dropped on the Dock icon, perhaps before this window existed.
+// Dropped on the app's icon, perhaps before this window existed.
 const collect = attempt(async () => {
   const paths = await invoke("waiting");
   if (paths.length) await take(paths);
@@ -324,7 +326,7 @@ const list = attempt(async () => {
   $("#login-row").hidden = !live;
   $("#login").checked = s.at_login && s.settled;
   $("#login").disabled = !s.settled;
-  $("#login-note").textContent = s.settled ? "Starts quietly when you log in." : "Move Slapfold to your Applications folder first.";
+  $("#login-note").textContent = s.settled ? "Starts quietly when you log in." : WINDOWS ? "Install Slapfold first." : "Move Slapfold to your Applications folder first.";
   if (!s.rows.length && $("#list").open) $("#list").close();
   const old = urls;
   urls = [];
