@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Big enough for the largest desktop icon on a sharp screen.
 const LAYER: usize = 256;
@@ -21,6 +22,9 @@ pub struct Entry {
     pub fps: Option<u32>,
     pub before: Before,
     pub stamp: Option<String>,
+    /// When a wiped sticker was last put back by itself, in seconds since 1970.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mended: Option<u64>,
 }
 
 impl Entry {
@@ -48,6 +52,20 @@ fn yes() -> bool {
 pub struct Store {
     pub dir: PathBuf,
     pub list: List,
+    /// Held while the list is being changed.
+    _turn: Option<fs::File>,
+}
+
+/// Waits for `folders.lock`. The system lets go of it by itself, even if the program crashes.
+fn take_turn(dir: &Path, wait: impl Fn(&fs::File) -> std::io::Result<()>) -> std::io::Result<fs::File> {
+    fs::create_dir_all(dir)?;
+    let f = fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join("folders.lock"))?;
+    wait(&f)?;
+    Ok(f)
+}
+
+fn now() -> Duration {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
 }
 
 pub fn dir() -> PathBuf {
@@ -64,6 +82,7 @@ pub fn png(im: &RgbaImage) -> Vec<u8> {
 }
 
 impl Store {
+    /// Opens the list to read it.
     pub fn open() -> Result<Store, String> {
         let dir = dir();
         let list = match fs::read(dir.join("folders.json")) {
@@ -72,7 +91,45 @@ impl Store {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => List { at_login: true, ..Default::default() },
             Err(e) => return Err(e.to_string()),
         };
-        Ok(Store { dir, list })
+        Ok(Store { dir, list, _turn: None })
+    }
+
+    /// Opens the list to change it. Nobody else can until this is dropped: the app and the player are
+    /// separate programs, and two changes at once could each save a list that is missing the other's.
+    pub fn edit() -> Result<Store, String> {
+        let turn = take_turn(&dir(), |f| f.lock()).map_err(|e| format!("The list of folders can't be changed: {e}"))?;
+        Ok(Store { _turn: Some(turn), ..Store::open()? })
+    }
+
+    /// Puts wiped stickers back by themselves. Returns how many came back.
+    pub fn mend(which: impl Fn(&Entry) -> bool) -> usize {
+        if Store::open().map_or(true, |s| s.wiped(&which).is_empty()) {
+            return 0;
+        }
+        // If someone is busy with the list, the next look is soon enough.
+        let Ok(turn) = take_turn(&dir(), |f| f.try_lock().map_err(Into::into)) else { return 0 };
+        Store::open().map_or(0, |s| Store { _turn: Some(turn), ..s }.put_wiped_back(which))
+    }
+
+    /// Stickers that something removed, such as a clean-up tool. One that goes twice within a day may
+    /// well be unwanted, so it isn't counted again until someone asks for it.
+    fn wiped(&self, which: impl Fn(&Entry) -> bool) -> Vec<String> {
+        const DAY: u64 = 24 * 60 * 60;
+        let calm = |e: &Entry| e.mended.is_none_or(|t| now().as_secs().abs_diff(t) > DAY);
+        let lost = |e: &&Entry| which(e) && calm(e) && e.path.is_dir() && !folder::has_icon(&e.path);
+        self.list.folders.iter().filter(lost).map(|e| e.id.clone()).collect()
+    }
+
+    fn put_wiped_back(&mut self, which: impl Fn(&Entry) -> bool) -> usize {
+        let mut back = 0;
+        for id in self.wiped(which) {
+            back += self.again(&id).is_ok() as usize;
+            if let Some(e) = self.list.folders.iter_mut().find(|e| e.id == id) {
+                e.mended = Some(now().as_secs());
+            }
+            let _ = self.save();
+        }
+        back
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -93,8 +150,7 @@ impl Store {
     pub fn put(&mut self, path: &Path, icon: &RgbaImage, look: &Look, shape: Option<&Shape>, fps: Option<u32>) -> Result<(), String> {
         let path = system::real(path).ok_or("This folder can't be found.")?;
         folder::check(&path)?;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-        let id = format!("{:x}", now.as_nanos());
+        let id = format!("{:x}", now().as_nanos());
         let files = self.files(&id);
         let fail = |e: std::io::Error| format!("The icon couldn't be saved: {e}");
         fs::create_dir_all(&files).map_err(fail)?;
@@ -130,7 +186,7 @@ impl Store {
         let old = ours.map(|i| self.list.folders.remove(i));
         let stamp = folder::stamp(&path);
         self.list.last = Some((look.clone(), fps.as_ref().map(|f| f.0)));
-        self.list.folders.insert(0, Entry { id, path, look: look.clone(), fps: fps.map(|f| f.0), before, stamp });
+        self.list.folders.insert(0, Entry { id, path, look: look.clone(), fps: fps.map(|f| f.0), before, stamp, mended: None });
         self.save()?;
         if let Some(old) = old {
             let _ = fs::remove_dir_all(self.files(&old.id));
@@ -160,7 +216,7 @@ impl Store {
         let e = self.list.folders.iter_mut().find(|e| e.id == id).ok_or("This folder isn't on the list.")?;
         let bytes = fs::read(files.join("icon.png")).map_err(|_| "The saved icon is missing.")?;
         folder::replace(&e.path, &bytes, &files)?;
-        e.stamp = folder::stamp(&e.path);
+        (e.stamp, e.mended) = (folder::stamp(&e.path), None);
         self.save()
     }
 }
@@ -176,7 +232,7 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         let folder = d.join("Taxes");
         fs::create_dir_all(&folder).unwrap();
-        let mut s = Store { dir: d.join("data"), list: List::default() };
+        let mut s = Store { dir: d.join("data"), list: List::default(), _turn: None };
         let mut studio = Studio::default();
         studio.open(include_bytes!("../icons/128x128.png")).unwrap();
         for (look, fps) in [("sticker", None), ("foil", Some(24)), ("sticker", Some(24))] {
@@ -191,6 +247,53 @@ mod tests {
         s.undo(&s.list.folders[0].id.clone()).unwrap();
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
         assert_eq!(fs::read_dir(s.dir.join("icons")).unwrap().count(), 0);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_wiped_sticker_comes_back_once() {
+        let d = std::env::temp_dir().join(format!("slapfold-wiped-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        let folder = d.join("Taxes");
+        fs::create_dir_all(&folder).unwrap();
+        let mut s = Store { dir: d.join("data"), list: List::default(), _turn: None };
+        let mut studio = Studio::default();
+        studio.open(include_bytes!("../icons/128x128.png")).unwrap();
+        let look = named("sticker").unwrap();
+        let icon = studio.paint(&look, 256, 0.0).unwrap();
+        s.put(&folder, &icon, &look, None, None).unwrap();
+        let path = s.list.folders[0].path.clone();
+        let wipe = || fs::read_dir(&folder).unwrap().for_each(|f| fs::remove_file(f.unwrap().path()).unwrap());
+
+        assert_eq!(s.put_wiped_back(|_| true), 0);
+        wipe();
+        assert_eq!(s.put_wiped_back(|_| false), 0);
+        assert_eq!(s.put_wiped_back(|_| true), 1);
+        assert!(folder::has_icon(&path));
+        // Gone again so soon: someone may have meant it.
+        wipe();
+        assert_eq!(s.put_wiped_back(|_| true), 0);
+        assert!(!folder::has_icon(&path));
+        // Asking for it starts afresh, and so does waiting for a day.
+        s.again(&s.list.folders[0].id.clone()).unwrap();
+        wipe();
+        assert_eq!(s.put_wiped_back(|_| true), 1);
+        s.list.folders[0].mended = Some(now().as_secs() - 25 * 60 * 60);
+        wipe();
+        assert_eq!(s.put_wiped_back(|_| true), 1);
+        s.undo(&s.list.folders[0].id.clone()).unwrap();
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn only_one_change_at_a_time() {
+        let d = std::env::temp_dir().join(format!("slapfold-turn-{}", std::process::id()));
+        let first = take_turn(&d, |f| f.lock()).unwrap();
+        let hurry = || take_turn(&d, |f| f.try_lock().map_err(Into::into));
+        assert!(hurry().is_err());
+        drop(first);
+        assert!(hurry().is_ok());
         fs::remove_dir_all(d).unwrap();
     }
 }

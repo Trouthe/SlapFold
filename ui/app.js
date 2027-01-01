@@ -299,6 +299,7 @@ const button = (text, f) => {
 let urls = [];
 const list = attempt(async () => {
   const s = await invoke("folders");
+  if (s.mended) say(s.mended === 1 ? "A sticker had been wiped. It's back on." : `${s.mended} stickers had been wiped. They're back on.`, true);
   $("#open-list").hidden = !s.rows.length;
   $("#count").textContent = s.rows.length;
   $("#open-list").setAttribute("aria-label", `Your folders: ${s.rows.length}`);

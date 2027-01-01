@@ -9,7 +9,7 @@ use crate::studio::{Opened, Studio};
 use crate::{folder, login, player, system};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::Mutex;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
@@ -23,12 +23,6 @@ struct Waiting(Mutex<Vec<PathBuf>>);
 /// Pictures the window turns into PNG first, because its browser engine already knows how to read them.
 const BY_WINDOW: [&str; 4] = ["svg", "heic", "heif", "avif"];
 const PICTURES: [&str; 13] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "svg", "heic", "heif", "avif", "jfif"];
-
-/// Two changes at once could each save a list that is missing the other's folder.
-fn one_at_a_time() -> MutexGuard<'static, ()> {
-    static BUSY: Mutex<()> = Mutex::new(());
-    BUSY.lock().unwrap_or_else(|e| e.into_inner())
-}
 
 fn ending(p: &Path) -> String {
     p.extension().unwrap_or_default().to_string_lossy().to_lowercase()
@@ -128,8 +122,7 @@ struct Outcome {
 
 #[tauri::command(async)]
 fn put(folders: Vec<PathBuf>, look: Look, fps: Option<u32>, studio: Desk) -> Said<Outcome> {
-    let _one = one_at_a_time();
-    let mut store = Store::open()?;
+    let mut store = Store::edit()?;
     let mut studio = studio.lock().unwrap();
     let icon = studio.paint(&look, FULL, 0.0)?;
     let mut out = Outcome { done: Vec::new(), moving: 0, failed: Vec::new() };
@@ -174,10 +167,13 @@ struct Folders {
     settled: bool,
     /// Finder said no when the player asked where the icons are.
     blocked: bool,
+    /// How many wiped stickers were put back just now.
+    mended: usize,
 }
 
 #[tauri::command(async)]
 fn folders() -> Said<Folders> {
+    let mended = Store::mend(|_| true);
     let s = Store::open()?;
     let row = |e: &store::Entry| Row {
         id: e.id.clone(),
@@ -194,7 +190,7 @@ fn folders() -> Said<Folders> {
     };
     let blocked = s.list.folders.iter().any(|e| e.moves())
         && std::fs::read_to_string(s.dir.join("player.json")).is_ok_and(|t| t.contains("-1743"));
-    Ok(Folders { rows: s.list.folders.iter().map(row).collect(), at_login: s.list.at_login, settled: system::settled(), blocked })
+    Ok(Folders { rows: s.list.folders.iter().map(row).collect(), at_login: s.list.at_login, settled: system::settled(), blocked, mended })
 }
 
 #[tauri::command(async)]
@@ -207,24 +203,21 @@ fn thumb(id: String) -> Said<Response> {
 
 #[tauri::command(async)]
 fn undo(id: String) -> Said<()> {
-    let _one = one_at_a_time();
-    let mut s = Store::open()?;
+    let mut s = Store::edit()?;
     s.undo(&id)?;
     login::follow(&s)
 }
 
 #[tauri::command(async)]
 fn put_back(id: String) -> Said<()> {
-    let _one = one_at_a_time();
-    let mut s = Store::open()?;
+    let mut s = Store::edit()?;
     s.again(&id)?;
     login::follow(&s)
 }
 
 #[tauri::command(async)]
 fn at_login(on: bool) -> Said<()> {
-    let _one = one_at_a_time();
-    let mut s = Store::open()?;
+    let mut s = Store::edit()?;
     s.list.at_login = on;
     s.save()?;
     login::follow(&s)

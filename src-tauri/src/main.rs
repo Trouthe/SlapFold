@@ -67,14 +67,14 @@ fn command(args: &[String]) -> Result<(), String> {
             let mut s = studio::Studio::default();
             s.open(&read(picture)?)?;
             let icon = s.paint(&look, look::FULL, 0.0)?;
-            let mut store = store::Store::open()?;
+            let mut store = store::Store::edit()?;
             store.put(folder.as_ref(), &icon, &look, s.shape(), fps)?;
             player::nudge();
             Ok(())
         }
         "undo" => {
             let folder = system::real(need(1, "a folder")?.as_ref()).ok_or("This folder can't be found.")?;
-            let mut store = store::Store::open()?;
+            let mut store = store::Store::edit()?;
             let id = store.list.folders.iter().find(|e| e.path == folder).map(|e| e.id.clone());
             store.undo(&id.ok_or("Slapfold hasn't changed this folder.")?)?;
             player::nudge();

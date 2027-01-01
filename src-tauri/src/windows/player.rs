@@ -588,6 +588,7 @@ impl Player {
     /// Asks Explorer where everything is.
     fn ask_places(&mut self) {
         self.refresh = Instant::now() + ms(15000);
+        Store::mend(|e| e.moves());
         let Some(desk) = &self.desk else { return };
         if !desk.alive() || desk.size() != Some(self.size.0) {
             return self.read_list();

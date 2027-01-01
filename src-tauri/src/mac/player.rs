@@ -455,6 +455,7 @@ impl Player {
         if NSEvent::pressedMouseButtons() != 0 || !self.held.borrow().is_empty() {
             return later(1.0, || self.refresh());
         }
+        Store::mend(|e| e.moves());
         let size = self.desk.borrow().size;
         if self.look(true) {
             if self.desk.borrow().size != size {
