@@ -26,6 +26,10 @@ public static class Desk {
   [DllImport("kernel32")] static extern bool QueryProcessCycleTime(IntPtr p, out ulong n);
   public static ulong Cycles(IntPtr p) { ulong n; QueryProcessCycleTime(p, out n); return n; }
   public static void Ctrl(bool down) { keybd_event(0x11, 0, down ? 0u : 2u, UIntPtr.Zero); }
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+  [DllImport("user32")] static extern bool PostMessage(IntPtr w, uint m, IntPtr a, IntPtr b);
+  // Build machines like to report their own problems in the middle of the screen.
+  public static bool Tidy() { var w = FindWindow("#32770", "System Properties"); return w != IntPtr.Zero && PostMessage(w, 0x10, IntPtr.Zero, IntPtr.Zero); }
   // Windows counts an unseen border of about 8 pixels as part of the window.
   public static bool Fits(IntPtr w, Rectangle area) { Rect r; area.Inflate(10, 10); return GetWindowRect(w, out r) && area.Contains(Rectangle.FromLTRB(r.L, r.T, r.R, r.B)); }
   public static List<Rectangle> Stickers() {
@@ -59,13 +63,15 @@ public static class Desk {
 [void][Desk]::SetProcessDPIAware()
 Add-Type -AssemblyName System.Windows.Forms
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+function Tidy { if ([Desk]::Tidy()) { Write-Host "  (closed a message from the build machine)"; Start-Sleep 1 } }
 function Save($name) { $b = [Desk]::Shot($screen); $b.Save((Join-Path $out "$name.png")); $b.Dispose() }
 function Wait-For($seconds, $test) {
   $end = (Get-Date).AddSeconds($seconds)
-  while ((Get-Date) -lt $end) { if (& $test) { return $true }; Start-Sleep -Milliseconds 100 }
+  while ((Get-Date) -lt $end) { Tidy; if (& $test) { return $true }; Start-Sleep -Milliseconds 100 }
   return $false
 }
 function Moves($r) {
+  Tidy
   $a = [Desk]::Shot($r); Start-Sleep -Milliseconds 700; $b = [Desk]::Shot($r)
   $g = [Desk]::Gap($a, $b); $a.Dispose(); $b.Dispose(); return $g
 }
@@ -78,6 +84,7 @@ function Cost($process, $seconds) {
 }
 # Drags from one spot to another. Returns how many stickers were showing halfway.
 function Drag($x, $y, $tx, $ty, $shot) {
+  Tidy
   [Desk]::Move($x, $y); Start-Sleep -Milliseconds 300
   [Desk]::Button($true); Start-Sleep -Milliseconds 120
   for ($i = 1; $i -le 20; $i++) { [Desk]::Move($x + ($tx - $x) * $i / 20, $y + ($ty - $y) * $i / 20); Start-Sleep -Milliseconds 15 }
