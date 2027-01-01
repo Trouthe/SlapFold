@@ -11,7 +11,7 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 type Desk<'a> = State<'a, Mutex<Studio>>;
@@ -129,9 +129,9 @@ struct Outcome {
 #[tauri::command(async)]
 fn put(folders: Vec<PathBuf>, look: Look, fps: Option<u32>, studio: Desk) -> Said<Outcome> {
     let _one = one_at_a_time();
+    let mut store = Store::open()?;
     let mut studio = studio.lock().unwrap();
     let icon = studio.paint(&look, FULL, 0.0)?;
-    let mut store = Store::open()?;
     let mut out = Outcome { done: Vec::new(), moving: 0, failed: Vec::new() };
     for f in &folders {
         match store.put(f, &icon, &look, studio.shape(), fps) {
@@ -242,9 +242,24 @@ fn open_permission() -> Said<()> {
     system::open_permission().map_err(|e| e.to_string())
 }
 
+/// Things that reach a window that is already open, such as a picture someone right-clicked.
+fn arrived(app: &AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
+    app.state::<Waiting>().0.lock().unwrap().extend(paths.into_iter().filter(|p| p.exists()));
+    let _ = app.emit("waiting", ());
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize().and_then(|_| w.set_focus());
+    }
+}
+
 pub fn run(dropped: Vec<PathBuf>) {
     let dropped = dropped.into_iter().filter(|p| p.exists()).collect();
-    tauri::Builder::default()
+    let app = tauri::Builder::default();
+    // A Mac only ever opens one copy. Windows opens another each time, so that one hands over and leaves.
+    #[cfg(windows)]
+    let app = app.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        arrived(app, args.iter().skip(1).map(|a| Path::new(&cwd).join(a)))
+    }));
+    app
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(Studio::default()))
         .manage(Waiting(Mutex::new(dropped)))
@@ -276,6 +291,8 @@ pub fn run(dropped: Vec<PathBuf>) {
                     let _ = login::follow(&s);
                 }
             });
+            let handle = app.handle().clone();
+            system::on_right_click(move |paths| arrived(&handle, paths));
             app.get_webview_window("main").map(|w| w.show()).transpose()?;
             Ok(())
         })
@@ -284,11 +301,7 @@ pub fn run(dropped: Vec<PathBuf>) {
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = _event {
-                use tauri::Emitter;
-                let app = _app;
-                let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
-                app.state::<Waiting>().0.lock().unwrap().extend(paths);
-                let _ = app.emit("waiting", ());
+                arrived(_app, urls.iter().filter_map(|u| u.to_file_path().ok()));
             }
         });
 }

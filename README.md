@@ -50,6 +50,9 @@ Downloads come later, once everything is finished. Until then you can [build it 
 **Does it touch the files in my folder?**<br>
 No. It adds one hidden icon file, and that's all.
 
+**Is there a faster way?**<br>
+Right-click any picture and choose **Make a folder sticker**. On a Mac it's under **Services** or **Quick Actions**. On Windows 11 it's under **Show more options**.
+
 **Can I go back?**<br>
 Yes. Click the small folder at the top of the window and press **Undo**. If the folder had a different icon before, that one comes back.
 

@@ -3,8 +3,14 @@
 pub mod folder;
 pub mod player;
 
+use objc2::rc::Retained;
+use objc2::runtime::NSObject;
+use objc2::{define_class, msg_send, ClassType, MainThreadMarker};
+use objc2_app_kit::{NSApplication, NSPasteboard, NSPasteboardTypeFileURL};
+use objc2_foundation::{NSString, NSURL};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 const LABEL: &str = "io.github.trouthe.slapfold.player";
 
@@ -39,6 +45,35 @@ pub fn show(p: &Path) -> std::io::Result<()> {
 pub fn open_permission() -> std::io::Result<()> {
     let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation";
     Command::new("/usr/bin/open").arg(page).spawn().map(|_| ())
+}
+
+static CLICKED: OnceLock<Box<dyn Fn(Vec<PathBuf>) + Send + Sync>> = OnceLock::new();
+
+define_class!(
+    /// Answers "Make a folder sticker" in the menu Finder shows for pictures. Info.plist puts it there.
+    #[unsafe(super(NSObject))]
+    struct Menu;
+
+    impl Menu {
+        #[unsafe(method(makeSticker:userData:error:))]
+        fn make_sticker(&self, board: &NSPasteboard, _data: Option<&NSString>, _error: *mut *mut NSString) {
+            let items = board.pasteboardItems().map(|i| i.to_vec()).unwrap_or_default();
+            let path = |u: Retained<NSString>| NSURL::URLWithString(&u)?.path().map(|p| PathBuf::from(p.to_string()));
+            let paths = items.iter().filter_map(|i| i.stringForType(unsafe { NSPasteboardTypeFileURL })).filter_map(path);
+            if let Some(f) = CLICKED.get() {
+                f(paths.collect());
+            }
+        }
+    }
+);
+
+/// Calls `f` with the pictures someone right-clicked.
+pub fn on_right_click(f: impl Fn(Vec<PathBuf>) + Send + Sync + 'static) {
+    let (Some(mtm), Ok(())) = (MainThreadMarker::new(), CLICKED.set(Box::new(f))) else { return };
+    let menu: Retained<Menu> = unsafe { msg_send![Menu::class(), new] };
+    unsafe { NSApplication::sharedApplication(mtm).setServicesProvider(Some(&menu)) };
+    // The app doesn't keep it, and it has to last as long as the app does.
+    std::mem::forget(menu);
 }
 
 /// Terminals already see what the app prints.

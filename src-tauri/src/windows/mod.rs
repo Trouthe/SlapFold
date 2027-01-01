@@ -70,6 +70,10 @@ pub fn open_permission() -> Result<()> {
     Ok(())
 }
 
+/// The installer adds "Make a folder sticker" to the menu. It starts the app with the picture's name,
+/// so there is nothing to listen for.
+pub fn on_right_click(_: impl Fn(Vec<PathBuf>) + Send + Sync + 'static) {}
+
 /// A windowed program has no terminal of its own, so what it prints needs the one it was started from.
 pub fn use_terminal() {
     let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
