@@ -681,6 +681,10 @@ pub fn run() {
     }
     let _ = lock.set_len(0).and_then(|_| write!(lock, "{} {}", std::process::id(), build()));
     let mtm = MainThreadMarker::new().expect("the main thread");
+    // Said before the app starts. Said later, the Dock has already seen a second Slapfold and keeps it as a recent app.
+    if let Some(info) = NSBundle::mainBundle().infoDictionary() {
+        let _: () = unsafe { msg_send![&*info, setObject: ns_string!("1"), forKey: ns_string!("LSBackgroundOnly")] };
+    }
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
     let door: Retained<Door> = unsafe { msg_send![Door::alloc(mtm), init] };
