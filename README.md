@@ -66,7 +66,7 @@ Yes. Click the small folder at the top of the window and press **Undo**. If the 
 Logos and drawings on a plain or see-through background get a proper cut-out shape. A busy photo works too, but it keeps its full square with rounded corners. You can use PNG, JPG, WebP, SVG, GIF, BMP and TIFF, and HEIC on a Mac.
 
 **Will moving stickers slow my computer down?**<br>
-They are built not to. Twenty of them with the same foil use about 25 MB of memory, and they pause whenever a window covers your desktop. You can also choose 12, 24 or 30 frames per second, or keep them still.
+They are built not to. Twenty of them with the same foil use about 25 MB of memory (40 MB on Linux), and they pause whenever a window covers your desktop. You can also choose 12, 24 or 30 frames per second, or keep them still.
 
 **Why does my sticker stand still inside an open folder?**<br>
 Stickers only move on the desktop. Everywhere else you see the same sticker, standing still.

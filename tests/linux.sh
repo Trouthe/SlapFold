@@ -135,6 +135,9 @@ play_on() { # NAME DESKTOP
   sleep 6; save "$name-8-app"
   timeout 5 slapfold "$picture"; check "$name: a second start hands the picture to the open window" $?
   sleep 3; save "$name-9-app-picture"; kill $app; sleep 1
+  kill $player; wait $player 2>/dev/null; gio launch "$XDG_CONFIG_HOME/autostart/slapfold.desktop"
+  sleep 3; player=$(pgrep -f "slapfold --player"); [ -n "$player" ]; check "$name: it starts at login" $?
+  only_it; check "$name: and plays again" $?
   slapfold undo "$cats"; sleep 3; ! kill -0 $player 2>/dev/null; check "$name: the player leaves when nothing moves any more" $?
   save "$name-10-undone"; cat "$(log)"
   kill $player 2>/dev/null
