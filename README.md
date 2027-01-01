@@ -52,12 +52,12 @@ No. It adds one hidden icon file, and that's all.
 Yes. Open **Your folders** and press **Undo**. If the folder had a different icon before, that one comes back.
 
 **Which pictures work best?**<br>
-Logos and drawings on a plain or see-through background get a proper cut-out shape. A busy photo works too, but it keeps its full square with rounded corners. You can use PNG, JPG, WebP, SVG, HEIC, GIF, BMP and TIFF.
+Logos and drawings on a plain or see-through background get a proper cut-out shape. A busy photo works too, but it keeps its full square with rounded corners. You can use PNG, JPG, WebP, SVG, GIF, BMP and TIFF, and HEIC on a Mac.
 
 **Will moving stickers slow my computer down?**<br>
 They are built not to. Twenty of them with the same foil use about 25 MB of memory, and they pause whenever a window covers your desktop. You can also choose 12, 24 or 30 frames per second, or keep them still.
 
-**Why does my sticker stand still inside a Finder window?**<br>
+**Why does my sticker stand still inside an open folder?**<br>
 Stickers only move on the desktop. Everywhere else you see the same sticker, standing still.
 
 **Why does my Mac ask for permission?**<br>
@@ -68,7 +68,10 @@ No. Everything happens on your computer. There is no account and no tracking.
 
 ## Build it yourself
 
-You need a Mac with [Rust](https://rustup.rs), [Node.js](https://nodejs.org) and Apple's command line tools (`xcode-select --install`).
+You need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org), plus:
+
+- **Mac:** Apple's command line tools (`xcode-select --install`)
+- **Windows:** Microsoft's [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
 ```sh
 git clone https://github.com/Trouthe/SlapFold.git
@@ -77,7 +80,7 @@ npm install
 npm run build
 ```
 
-The last lines tell you where `Slapfold.app` is. Drag it into your Applications folder.
+The last lines tell you where the result is. On a Mac, drag `Slapfold.app` into your Applications folder. On Windows, run the installer.
 
 <details>
 <summary><b>For developers</b></summary>
@@ -91,8 +94,7 @@ Slapfold is written in Rust with a small [Tauri](https://tauri.app) window. The 
 | `src-tauri/src/art.rs` | Finds the artwork in a picture |
 | `src-tauri/src/look.rs` | Draws the sticker, its outline and its shadow |
 | `src-tauri/src/foil.rs` | Draws the foil, as a loop with no visible join |
-| `src-tauri/src/folder.rs` | Sets and undoes folder icons |
-| `src-tauri/src/player.rs` | Plays moving stickers on the desktop |
+| `src-tauri/src/mac/`, `src-tauri/src/windows/` | Folder icons and the desktop player for each system |
 | `ui/` | The window |
 
 `npm test` runs the tests. The app can also be used from a terminal:
