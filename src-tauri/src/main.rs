@@ -1,8 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(not(any(target_os = "macos", windows)))]
-compile_error!("Slapfold runs on Mac and Windows so far. Linux is next.");
-
 mod app;
 mod art;
 mod foil;
@@ -18,6 +15,9 @@ mod update;
 mod system;
 #[cfg(windows)]
 #[path = "windows/mod.rs"]
+mod system;
+#[cfg(target_os = "linux")]
+#[path = "linux/mod.rs"]
 mod system;
 
 use system::{folder, player};

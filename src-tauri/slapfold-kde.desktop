@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Service
+MimeType=image/png;image/jpeg;image/webp;image/gif;image/bmp;image/tiff;image/svg+xml;
+Actions=sticker
+
+[Desktop Action sticker]
+Name=Make a folder sticker
+Icon=slapfold
+Exec=slapfold %f

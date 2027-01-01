@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "targets": [
+      "deb",
+      "appimage"
+    ],
+    "linux": {
+      "deb": {
+        "depends": [
+          "gvfs",
+          "libglib2.0-bin"
+        ],
+        "desktopTemplate": "slapfold.desktop",
+        "files": {
+          "/usr/share/kio/servicemenus/slapfold.desktop": "slapfold-kde.desktop"
+        }
+      }
+    }
+  }
+}
