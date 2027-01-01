@@ -9,9 +9,9 @@
       {
         "label": "main",
         "title": "Slapfold",
-        "width": 900,
-        "height": 690,
-        "minWidth": 760,
+        "width": 700,
+        "height": 600,
+        "minWidth": 620,
         "minHeight": 540,
         "center": true,
         "preventOverflow": true,

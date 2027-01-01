@@ -8,88 +8,64 @@
 </head>
 <body class="empty">
 <header data-tauri-drag-region>
-  <img src="logo.svg" alt="" width="18" height="18" data-tauri-drag-region>
-  <span data-tauri-drag-region>Slapfold</span>
-  <button id="open-list" type="button" hidden>Your folders <b id="count"></b></button>
+  <button id="change" class="quiet" type="button"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 7h11l-3-3M15 11H4l3 3"/></svg>Change picture</button>
+  <button id="open-list" class="quiet" type="button" title="Your folders" hidden><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5.2C2 4.5 2.5 4 3.2 4h3.3l1.6 1.8h6.7c.7 0 1.2.5 1.2 1.2v6.3c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2z"/></svg><span id="count"></span></button>
 </header>
 
 <main>
-  <section class="mat" id="mat" aria-label="Preview">
-    <div class="start">
-      <img src="logo.svg" alt="" width="184" height="184">
-      <h1>Drop a picture here</h1>
-      <p>A logo, a drawing, a photo. Anything goes.</p>
-      <button id="choose" class="main" type="button">Choose a picture</button>
-    </div>
-    <canvas id="big" width="512" height="512" role="img" aria-label="Your sticker"></canvas>
-    <div class="sizes" aria-hidden="true">
-      <span class="tile light"><canvas data-size="64"></canvas><canvas data-size="32"></canvas></span>
-      <span class="tile dark"><canvas data-size="64"></canvas><canvas data-size="32"></canvas></span>
-    </div>
-    <button id="change" class="quiet" type="button">Change picture</button>
+  <section class="start">
+    <img src="logo.svg" alt="" width="184" height="184">
+    <h1>Drop a picture here</h1>
+    <p>A logo, a drawing, a photo. Anything goes.</p>
+    <button id="choose" class="main" type="button">Choose a picture</button>
   </section>
 
-  <aside>
-    <div class="scroll">
-      <p id="busy" class="note" hidden>The background is busy, so the whole picture became the sticker. For a cut-out shape, use a picture with a plain or see-through background.</p>
-
-      <fieldset class="looks">
-        <legend>Look</legend>
-        <label><input type="radio" name="kind" value="sticker" checked><canvas width="128" height="128"></canvas>Sticker</label>
-        <label><input type="radio" name="kind" value="foil"><canvas width="128" height="128"></canvas>Foil</label>
-        <label><input type="radio" name="kind" value="original"><canvas width="128" height="128"></canvas>Original</label>
-      </fieldset>
-
-      <div data-for="foil">
-        <fieldset class="presets"><legend>Foil</legend><div id="presets"></div></fieldset>
-        <div class="row">
-          <label for="moving"><b>Make it move</b><small>On your desktop. Inside open folders it stays still.</small></label>
-          <input id="moving" type="checkbox" role="switch" checked>
-        </div>
-        <div class="row" id="fps" role="radiogroup" aria-labelledby="fps-name">
-          <b id="fps-name">Frames per second</b><div class="fps">
-          <label><input type="radio" name="fps" value="12"><span>12</span></label>
-          <label><input type="radio" name="fps" value="24" checked><span>24</span></label>
-          <label><input type="radio" name="fps" value="30"><span>30</span></label></div>
-        </div>
+  <section class="stage" aria-label="Preview">
+    <div class="pic"><canvas id="big" width="512" height="512" role="img" aria-label="Your sticker"></canvas></div>
+    <div id="adjust" role="group" aria-label="Adjust"><div>
+      <div class="row" data-for="sticker foil" role="radiogroup" aria-labelledby="border-name">
+        <span id="border-name">Border color</span><div class="dots">
+        <label title="Pick for me"><input type="radio" name="border" value="" checked><i class="auto"></i></label>
+        <label title="White"><input type="radio" name="border" value="#ffffff"><i class="white"></i></label>
+        <label title="Black"><input type="radio" name="border" value="#15171c"><i class="black"></i></label>
+        <label title="Your own color"><input type="radio" name="border" value="own"><i class="own"></i><input type="color" id="own" value="#2742f0" aria-label="Your own color"></label></div>
       </div>
-
-      <div data-for="sticker foil">
-        <label class="slide"><b>Border width</b><input type="range" id="padding" min="0" max="100"></label>
-        <div class="row" role="radiogroup" aria-labelledby="border-name">
-          <b id="border-name">Border color</b><div class="border">
-          <label title="Pick for me"><input type="radio" name="border" value="" checked><span>Auto</span></label>
-          <label title="White"><input type="radio" name="border" value="#ffffff"><i class="white"></i></label>
-          <label title="Black"><input type="radio" name="border" value="#15171c"><i class="black"></i></label>
-          <label title="Your own color"><input type="radio" name="border" value="own"><input type="color" id="own" value="#2742f0" aria-label="Your own color"></label></div>
-        </div>
+      <label class="slide" data-for="sticker foil">Border width<input type="range" id="padding" min="0" max="100"></label>
+      <label class="slide" data-for="foil">Shine<input type="range" data-foil="shine" min="0" max="100"></label>
+      <label class="slide" data-for="foil">Glitter<input type="range" data-foil="glitter" min="0" max="100"></label>
+      <label class="slide" data-for="foil">Swirl<input type="range" data-foil="swirl" min="0" max="100"></label>
+      <div class="row" id="fps" data-for="foil" role="radiogroup" aria-labelledby="fps-name">
+        <span id="fps-name">Smoothness</span><div class="pills">
+        <label><input type="radio" name="fps" value="12"><span>12</span></label>
+        <label><input type="radio" name="fps" value="24" checked><span>24</span></label>
+        <label><input type="radio" name="fps" value="30"><span>30 fps</span></label></div>
       </div>
+      <p data-for="original">This look has no border to adjust.</p>
+      <div class="row more">
+        <button id="save" class="quiet" type="button"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M9 2.5v8M5.8 7.6 9 10.8l3.2-3.2M3 14.5h12"/></svg>Save as picture</button>
+        <button id="shuffle" class="quiet" type="button" data-for="foil">Shuffle pattern</button>
+      </div>
+    </div></div>
+  </section>
 
-      <details data-for="foil">
-        <summary>Adjust the foil</summary>
-        <label class="slide">Shine<input type="range" data-foil="shine" min="0" max="100"></label>
-        <label class="slide">Glitter<input type="range" data-foil="glitter" min="0" max="100"></label>
-        <label class="slide">Swirl<input type="range" data-foil="swirl" min="0" max="100"></label>
-        <label class="slide">Band size<input type="range" data-foil="wave" min="0" max="100"></label>
-        <label class="slide">Direction<input type="range" data-foil="angle" min="0" max="100"></label>
-        <label class="slide">Plain edge<input type="range" data-foil="edge" min="0" max="100"></label>
-        <button id="shuffle" class="quiet" type="button">Shuffle the pattern</button>
-      </details>
-    </div>
+  <section class="finish">
+    <p id="busy" hidden>The background is busy, so the whole picture became the sticker. For a cut-out shape, use one with a plain or see-through background.</p>
+    <p id="look-name" aria-live="polite"></p>
+    <div id="looks" role="radiogroup" aria-label="Look"></div>
+  </section>
 
-    <footer>
-      <p>Now drop a folder here</p>
-      <button id="folders" class="main" type="button">Choose a folder</button>
-      <button id="save" class="quiet" type="button">Save as a picture</button>
-    </footer>
-  </aside>
+  <footer>
+    <label id="move"><input id="moving" type="checkbox" role="switch">Moving</label>
+    <button id="tune" class="quiet" type="button" aria-expanded="false" aria-controls="adjust"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h8M14 5h2M2 13h2M8 13h8"/><circle cx="12" cy="5" r="2"/><circle cx="6" cy="13" r="2"/></svg>Adjust</button>
+    <button id="folders" class="main" type="button">Put on a folder</button>
+  </footer>
 </main>
 
 <div id="drop" hidden><p></p></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <dialog id="list" aria-labelledby="list-title">
-  <div class="top"><h2 id="list-title">Your folders</h2><button id="close-list" class="quiet" type="button">Done</button></div>
+  <div class="top"><h2 id="list-title">Your folders</h2><button id="close-list" type="button">Done</button></div>
   <div id="blocked" class="note" hidden>
     <p><b>Your stickers can't move yet.</b> They need to ask Finder where your icons are, and your Mac is set to say no. Open settings, find Slapfold and turn on Finder.</p>
     <button id="allow" type="button">Open settings</button>

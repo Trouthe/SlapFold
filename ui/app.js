@@ -4,7 +4,6 @@ const { listen } = window.__TAURI__.event;
 const $ = (q) => document.querySelector(q);
 const $$ = (q) => [...document.querySelectorAll(q)];
 const WINDOWS = navigator.userAgent.includes("Windows");
-document.body.classList.toggle("windows", WINDOWS);
 
 const FOILS = {
   Rainbow: { colors: ["#ff5fa0", "#ffb84d", "#f4f36a", "#5df2a0", "#4fc3ff", "#a878ff"], shift: 10, wave: 52, swirl: 46, angle: 58, shine: 60, glitter: 45, edge: 26 },
@@ -15,14 +14,15 @@ const FOILS = {
   Sunset: { colors: ["#ff7a59", "#ffc15e", "#ff5f93", "#c65bff", "#ff9a6b"], shift: 15, wave: 58, swirl: 40, angle: 80, shine: 50, glitter: 50, edge: 24 },
   Volt: { colors: ["#c6f432", "#f4ff7d", "#7df5b2", "#5fe3e6", "#b6f03a"], shift: 0, wave: 50, swirl: 55, angle: 58, shine: 62, glitter: 45, edge: 36 },
 };
+const PLAIN = "Plain", NONE = "No border";
 const LOOP = 8;
 
 const look = { kind: "sticker", padding: 18, border: null, foil: { seed: 7, ...FOILS.Rainbow } };
 const pads = { sticker: 18, foil: 18 };
 let ready = false; // a picture is open
-let turn = 0; // goes up whenever a newer picture or setting makes older answers stale
+let move = true; // kept while a look that can't move is chosen
 
-const moving = () => look.kind === "foil" && $("#moving").checked;
+const moving = () => look.kind === "foil" && move;
 const fps = () => Number($("input[name=fps]:checked").value);
 
 // ---------------------------------------------------------------- messages
@@ -45,10 +45,8 @@ const attempt = (f) => async (...a) => {
 
 // ---------------------------------------------------------------- preview
 
-async function paint(canvas, size, t = 0, as = look) {
-  const mine = turn;
-  const px = new Uint8ClampedArray(await invoke("preview", { look: as, size, t }));
-  if (mine !== turn && canvas.id !== "big") return;
+async function paint(size, t) {
+  const canvas = $("#big"), px = new Uint8ClampedArray(await invoke("preview", { look, size, t }));
   if (canvas.width !== size) canvas.width = canvas.height = size;
   canvas.getContext("2d").putImageData(new ImageData(px, size, size), 0, 0);
 }
@@ -61,7 +59,6 @@ async function tick(now) {
   const due = live && now - last >= 1000 / fps() - 4;
   if (!dirty && !due) return;
   busy = true;
-  const still = dirty;
   dirty = false;
   last = now;
   try {
@@ -69,8 +66,7 @@ async function tick(now) {
     const step = LOOP * fps();
     const t = live ? (Math.floor((now / 1000) * fps()) % step) / step : 0;
     // Sharper when it stands still, lighter when it moves.
-    await paint($("#big"), live ? 512 : 768, t);
-    if (still) small();
+    await paint(live ? 512 : 768, t);
   } catch (e) {
     say(String(e), true);
   }
@@ -78,27 +74,7 @@ async function tick(now) {
 }
 requestAnimationFrame(tick);
 
-function small() {
-  for (const c of $$(".sizes canvas")) {
-    const n = c.dataset.size * 1.5;
-    c.width = c.height = n;
-    const g = c.getContext("2d");
-    g.imageSmoothingQuality = "high";
-    g.drawImage($("#big"), 0, 0, n, n);
-  }
-}
-
-function changed() {
-  turn++;
-  dirty = true;
-}
-
-async function thumbs() {
-  for (const l of $$(".looks label")) {
-    const kind = l.querySelector("input").value;
-    await paint(l.querySelector("canvas"), 128, 0, { ...look, kind, padding: pads[kind] ?? 18 });
-  }
-}
+const changed = () => (dirty = true);
 
 // ---------------------------------------------------------------- opening a picture
 
@@ -106,13 +82,12 @@ async function opened(info) {
   pads.sticker = 18;
   pads.foil = info.solid ? 48 : 18;
   look.padding = pads[look.kind] ?? 18;
-  $("#padding").value = look.padding;
+  show();
   $("#busy").hidden = info.cut !== "whole";
   document.body.classList.remove("empty");
   ready = true;
   changed();
   slap();
-  await thumbs();
 }
 
 const openPath = attempt(async (path, convert) => {
@@ -216,86 +191,91 @@ const collect = attempt(async () => {
 
 // ---------------------------------------------------------------- settings
 
-function showFor() {
+// Makes every control match the chosen look.
+function show() {
+  const foil = look.kind === "foil";
   for (const e of $$("[data-for]")) e.hidden = !e.dataset.for.split(" ").includes(look.kind);
-  $("#fps").hidden = !$("#moving").checked;
+  $("#look-name").textContent = $("input[name=look]:checked").value;
+  $("#moving").checked = moving();
+  $("#moving").disabled = !foil;
+  $("#move").title = foil ? "Moves on your desktop. Inside open folders it stays still." : "Only the shiny looks can move.";
+  $("#fps").hidden = !moving();
+  $("#padding").value = look.padding;
+  for (const s of $$("[data-foil]")) s.value = look.foil[s.dataset.foil];
+  $$("input[type=range]").forEach(fill);
 }
-for (const r of $$("input[name=kind]"))
-  r.onchange = () => {
-    look.kind = r.value;
-    look.padding = pads[r.value] ?? 18;
-    $("#padding").value = look.padding;
-    showFor();
+const fill = (s) => s.style.setProperty("--v", s.value / 100);
+
+const swatch = (colors) => `conic-gradient(from 35deg, ${[...colors, colors[0]].join()})`;
+for (const name of [PLAIN, ...Object.keys(FOILS), NONE]) {
+  const l = document.createElement("label"), input = document.createElement("input"), dot = document.createElement("i");
+  l.title = name;
+  Object.assign(input, { type: "radio", name: "look", value: name, checked: name === PLAIN });
+  input.setAttribute("aria-label", name);
+  input.onchange = () => {
+    look.kind = name === PLAIN ? "sticker" : name === NONE ? "original" : "foil";
+    look.padding = pads[look.kind] ?? 18;
+    if (FOILS[name]) look.foil = { seed: look.foil.seed, ...FOILS[name] };
+    show();
     changed();
   };
+  if (FOILS[name]) dot.style.background = swatch(FOILS[name].colors);
+  else dot.className = name === PLAIN ? "white" : "none";
+  l.append(input, dot);
+  $("#looks").append(l);
+}
+
+$("#tune").onclick = () => {
+  const open = document.body.classList.toggle("adjusting");
+  $("#tune").setAttribute("aria-expanded", open);
+};
+$("#moving").onchange = (e) => {
+  move = e.target.checked;
+  show();
+  changed();
+};
 $("#padding").oninput = (e) => {
   look.padding = pads[look.kind] = Number(e.target.value);
-  changed();
-};
-$("#moving").onchange = () => {
-  showFor();
-  changed();
-};
-for (const r of $$("input[name=border]"))
-  r.onchange = () => {
-    look.border = r.value === "own" ? $("#own").value : r.value || null;
-    changed();
-  };
-$("#own").oninput = (e) => {
-  $("input[name=border][value=own]").checked = true;
-  look.border = e.target.value;
+  fill(e.target);
   changed();
 };
 for (const s of $$("[data-foil]"))
   s.oninput = () => {
     look.foil[s.dataset.foil] = Number(s.value);
+    fill(s);
     changed();
   };
+for (const r of $$("input[name=border]"))
+  r.onchange = () => {
+    look.border = r.value === "own" ? $("#own").value : r.value || null;
+    changed();
+  };
+$("#own").oninput = $("#own").onclick = (e) => {
+  $("input[name=border][value=own]").checked = true;
+  look.border = e.target.value;
+  changed();
+};
 $("#shuffle").onclick = () => {
   look.foil.seed = Math.floor(Math.random() * 1e6);
   changed();
 };
-function foilSliders() {
-  for (const s of $$("[data-foil]")) s.value = look.foil[s.dataset.foil];
-}
-Object.entries(FOILS).forEach(([name, foil], i) => {
-  const l = document.createElement("label");
-  l.title = name;
-  l.innerHTML = `<input type="radio" name="foil"><canvas width="64" height="64"></canvas>`;
-  const input = l.firstElementChild;
-  input.setAttribute("aria-label", name);
-  input.checked = !i;
-  input.onchange = () => {
-    look.foil = { seed: look.foil.seed, ...foil };
-    foilSliders();
-    changed();
-  };
-  const g = l.lastElementChild.getContext("2d");
-  const ramp = g.createConicGradient(0.6, 32, 32);
-  [...foil.colors, foil.colors[0]].forEach((c, i, all) => ramp.addColorStop(i / (all.length - 1), c));
-  g.fillStyle = ramp;
-  g.fillRect(0, 0, 64, 64);
-  $("#presets").append(l);
-});
-foilSliders();
-showFor();
+show();
 
 // Start with the look that was used last.
 attempt(async () => {
   const last = await invoke("last_look");
   if (!last || ready) return;
   Object.assign(look, last.look);
-  $(`input[name=kind][value=${look.kind}]`).checked = true;
-  $("#moving").checked = look.kind !== "foil" || last.fps != null;
+  move = look.kind !== "foil" || last.fps != null;
+  const same = Object.keys(FOILS).find((n) => FOILS[n].colors.join() === look.foil.colors.join());
+  const name = look.kind === "sticker" ? PLAIN : look.kind === "original" ? NONE : same ?? "Rainbow";
+  $(`input[name=look][value="${name}"]`).checked = true;
   const speed = $(`input[name=fps][value="${last.fps}"]`);
   if (speed) speed.checked = true;
   const border = look.border == null ? "" : ["#ffffff", "#15171c"].includes(look.border) ? look.border : "own";
   $(`input[name=border][value="${border}"]`).checked = true;
   if (border === "own") $("#own").value = look.border;
-  const same = Object.values(FOILS).findIndex((f) => f.colors.join() === look.foil.colors.join());
-  if (same >= 0) $$("input[name=foil]")[same].checked = true;
-  foilSliders();
-  showFor();
+  show();
 })().then(() => listen("waiting", collect)).then(collect);
 
 // ---------------------------------------------------------------- your folders
@@ -321,6 +301,7 @@ const list = attempt(async () => {
   const s = await invoke("folders");
   $("#open-list").hidden = !s.rows.length;
   $("#count").textContent = s.rows.length;
+  $("#open-list").setAttribute("aria-label", `Your folders: ${s.rows.length}`);
   $("#blocked").hidden = !s.blocked;
   const live = s.rows.some((r) => r.fps);
   $("#login-row").hidden = !live;
