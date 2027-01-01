@@ -1,0 +1,77 @@
+# Builds what people download. The normal checks use it too, so what gets tested is what gets released.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      real_key:
+        description: Sign updates with the real key. Otherwise a throwaway key is made, which no installed app accepts.
+        type: boolean
+        default: false
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  # To add Linux, add a line here and one in scripts/latest.js.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac
+            os: macos-latest
+            # One app for newer and Intel Macs.
+            args: --target universal-apple-darwin --bundles app,dmg
+            files: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz
+              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.sig
+          - name: Windows
+            os: windows-latest
+            args: ""
+            files: |
+              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/nsis/*.sig
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - if: matrix.name == 'Mac'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: npm ci
+      - name: Get the update key
+        shell: bash
+        env:
+          REAL: ${{ inputs.real_key }}
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ "$REAL" != true ]; then
+            npx tauri signer generate --ci -w throwaway.key > /dev/null
+            KEY=$(cat throwaway.key) PASSWORD=
+            rm throwaway.key
+            echo "::add-mask::$KEY"
+          elif [ -z "$KEY" ]; then
+            echo "::error::Add the update key as the secret TAURI_SIGNING_PRIVATE_KEY first."
+            exit 1
+          fi
+          echo "TAURI_SIGNING_PRIVATE_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+      - run: npx tauri build --config src-tauri/tauri.release.json ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Slapfold for ${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error

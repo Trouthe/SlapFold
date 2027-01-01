@@ -1,0 +1,34 @@
+# Started by hand only. Makes a draft, which nobody else can see until someone presses Publish on GitHub.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    with:
+      real_key: true
+    secrets: inherit
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -1)
+          node scripts/latest.js "$version" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version" $(find out -type f) > latest.json
+          find out -type f ! -name '*.sig' -print0 | xargs -0 gh release create "v$version" latest.json --draft --target "$GITHUB_SHA" --title "Slapfold $version" --generate-notes

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -28,36 +28,49 @@ jobs:
           workspaces: src-tauri
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
-  # Builds the app, then uses it on a real desktop.
+  build:
+    uses: ./.github/workflows/build.yml
+
+  # Uses the download on a real desktop, on a newer Mac and on an Intel one.
   mac:
-    runs-on: macos-latest
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
         with:
-          workspaces: src-tauri
-      - run: npm ci
-      - run: npm run build
+          name: Slapfold for Mac
+          path: download
+      - name: Open the download
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint /tmp/slapfold download/dmg/*.dmg
+          codesign --verify --deep --strict --verbose /tmp/slapfold/Slapfold.app
+          lipo /tmp/slapfold/Slapfold.app/Contents/MacOS/slapfold -verify_arch arm64 x86_64
+          ls -l download/* /tmp/slapfold/Slapfold.app/Contents/MacOS
       - name: Try it on the desktop
         timeout-minutes: 6
-        run: tests/desktop.sh src-tauri/target/release/bundle/macos/Slapfold.app
+        run: tests/desktop.sh /tmp/slapfold/Slapfold.app
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: desktop-test-mac
+          name: desktop-test-${{ matrix.os }}
           path: out/
           if-no-files-found: ignore
 
-  # Builds the installer, then uses it on a real desktop.
+  # Uses the installer on a real desktop.
   windows:
+    needs: build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
         with:
-          workspaces: src-tauri
-      - run: npm ci
-      - run: npm run build
+          name: Slapfold for Windows
+          path: src-tauri/target/release/bundle/nsis
       - name: Try it on the desktop
         shell: powershell
         timeout-minutes: 6
@@ -68,7 +81,3 @@ jobs:
           name: desktop-test
           path: out/
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Slapfold for Windows
-          path: src-tauri/target/release/bundle/nsis/*.exe
