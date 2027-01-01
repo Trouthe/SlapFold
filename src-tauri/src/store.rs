@@ -293,7 +293,8 @@ mod tests {
         let hurry = || take_turn(&d, |f| f.try_lock().map_err(Into::into));
         assert!(hurry().is_err());
         drop(first);
-        assert!(hurry().is_ok());
+        // Another test may be starting a program right now, which holds on to a copy for a moment.
+        assert!((0..50).any(|_| hurry().inspect_err(|_| std::thread::sleep(Duration::from_millis(20))).is_ok()));
         fs::remove_dir_all(d).unwrap();
     }
 }
