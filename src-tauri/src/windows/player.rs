@@ -683,7 +683,7 @@ impl Player {
                     Hand::Landed(who, since)
                 }
             }
-            Hand::Landed(who, since) if down || now >= since + ms(1200) || who.iter().all(|k| self.icons[*k].is_drawn()) => {
+            Hand::Landed(who, since) if down || now >= since + ms(700) || who.iter().all(|k| self.icons[*k].is_drawn()) => {
                 who.iter().for_each(|k| self.icons[*k].show());
                 self.say(|| format!("drop: {} back after {} ms", who.len(), (now - since).as_millis()));
                 (self.look, self.refresh) = (now, now + ms(800));
