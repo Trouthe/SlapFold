@@ -92,9 +92,9 @@ from PIL import Image, ImageChops
 d = ImageChops.difference(*(Image.open(f'/tmp/{i}.png').convert('RGB') for i in 'ab')).convert('L').point(lambda v: 255 * (v > 12))
 print(sum(v > 0 for v in d.getdata()), *(d.getbbox() or (0, 0, 0, 0)))"
 }
-# Only the sticker may change, and it has to.
+# Only the sticker may change, and it has to. Its place can be given, if the player has named others since.
 only_it() {
-  local x y n a b c d; read -r x y <<<"$(place)"; read -r n a b c d <<<"$(moves)"
+  local x y n a b c d; read -r x y <<<"${1:-$(place)}"; read -r n a b c d <<<"$(moves)"
   echo "      $n pixels changed, in $a,$b to $c,$d. The sticker is at $x,$y."
   [ "$n" -gt 40 ] && [ "$a" -ge "$x" ] && [ "$b" -ge "$y" ] && [ "$c" -le $((x + 100)) ] && [ "$d" -le $((y + 100)) ]
 }
@@ -127,6 +127,7 @@ play_on() { # NAME DESKTOP
   save "$name-6-covered"; kill $cover; sleep 2
   only_it; check "$name: it moves again afterwards" $?
 
+  local spot; spot=$(place)
   for i in $(seq 19); do mkdir "$HOME/Desktop/More $i"; slapfold set "$picture" "$HOME/Desktop/More $i" foil 24; done
   heard 20 "20 moving"; sleep 4; before=$(used); sleep 5; cost "playing 20" "$before"; save "$name-7-twenty"
   for i in $(seq 19); do slapfold undo "$HOME/Desktop/More $i"; rmdir "$HOME/Desktop/More $i"; done; sleep 1
@@ -137,7 +138,7 @@ play_on() { # NAME DESKTOP
   sleep 3; save "$name-9-app-picture"; kill $app; sleep 1
   kill $player; wait $player 2>/dev/null; gio launch "$XDG_CONFIG_HOME/autostart/slapfold.desktop"
   sleep 3; player=$(pgrep -f "slapfold --player"); [ -n "$player" ]; check "$name: it starts at login" $?
-  only_it; check "$name: and plays again" $?
+  only_it "$spot"; check "$name: and plays again" $?
   slapfold undo "$cats"; sleep 3; ! kill -0 $player 2>/dev/null; check "$name: the player leaves when nothing moves any more" $?
   save "$name-10-undone"; cat "$(log)"
   kill $player 2>/dev/null
