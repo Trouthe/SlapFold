@@ -1,5 +1,6 @@
 //! Everything that only Linux does.
 
+mod find;
 pub mod folder;
 pub mod player;
 

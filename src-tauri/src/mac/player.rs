@@ -588,6 +588,11 @@ fn lock_file() -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(store::dir().join("player.lock"))
 }
 
+/// True if stickers can move on this desktop.
+pub fn can_move() -> bool {
+    true
+}
+
 pub fn running() -> bool {
     lock_file().is_ok_and(|f| unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0)
 }

@@ -3,7 +3,7 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 const $ = (q) => document.querySelector(q);
 const $$ = (q) => [...document.querySelectorAll(q)];
-const WINDOWS = navigator.userAgent.includes("Windows");
+const WINDOWS = navigator.userAgent.includes("Windows"), LINUX = navigator.userAgent.includes("Linux");
 
 const FOILS = {
   Rainbow: { colors: ["#ff5fa0", "#ffb84d", "#f4f36a", "#5df2a0", "#4fc3ff", "#a878ff"], shift: 10, wave: 52, swirl: 46, angle: 58, shine: 60, glitter: 45, edge: 26 },
@@ -21,8 +21,9 @@ const look = { kind: "sticker", padding: 18, border: null, foil: { seed: 7, ...F
 const pads = { sticker: 18, foil: 18 };
 let ready = false; // a picture is open
 let move = true; // kept while a look that can't move is chosen
+let able = true; // some desktops on Linux can't move stickers
 
-const moving = () => look.kind === "foil" && move;
+const moving = () => able && look.kind === "foil" && move;
 const fps = () => Number($("input[name=fps]:checked").value);
 
 // ---------------------------------------------------------------- messages
@@ -196,6 +197,8 @@ function show() {
   const foil = look.kind === "foil";
   for (const e of $$("[data-for]")) e.hidden = !e.dataset.for.split(" ").includes(look.kind);
   $("#look-name").textContent = $("input[name=look]:checked").value;
+  $("#move").hidden = !able;
+  $("#still").hidden = able;
   $("#moving").checked = moving();
   $("#moving").disabled = !foil;
   $("#move").title = foil ? "Moves on your desktop. Inside open folders it stays still." : "Only the shiny looks can move.";
@@ -260,10 +263,14 @@ $("#shuffle").onclick = () => {
   changed();
 };
 show();
+// Room for the three buttons a Mac puts in the corner.
+document.body.classList.toggle("mac", navigator.userAgent.includes("Mac"));
 
 // Start with the look that was used last.
 attempt(async () => {
   const last = await invoke("last_look");
+  able = await invoke("can_move");
+  show();
   if (!last || ready) return;
   Object.assign(look, last.look);
   move = look.kind !== "foil" || last.fps != null;
@@ -308,7 +315,7 @@ const list = attempt(async () => {
   $("#login-row").hidden = !live;
   $("#login").checked = s.at_login && s.settled;
   $("#login").disabled = !s.settled;
-  $("#login-note").textContent = s.settled ? "Starts quietly when you log in." : WINDOWS ? "Install Slapfold first." : "Move Slapfold to your Applications folder first.";
+  $("#login-note").textContent = s.settled ? "Starts quietly when you log in." : WINDOWS ? "Install Slapfold first." : LINUX ? "Move Slapfold out of the temporary folder first." : "Move Slapfold to your Applications folder first.";
   if (!s.rows.length && $("#list").open) $("#list").close();
   const old = urls;
   urls = [];

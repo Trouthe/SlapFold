@@ -700,6 +700,11 @@ fn lock() -> std::io::Result<File> {
     std::fs::OpenOptions::new().create(true).truncate(false).write(true).share_mode(others_may_read).open(store::dir().join("player.lock"))
 }
 
+/// True if stickers can move on this desktop.
+pub fn can_move() -> bool {
+    true
+}
+
 pub fn running() -> bool {
     let in_use = ERROR_SHARING_VIOLATION.0 as i32;
     lock().is_err_and(|e| e.raw_os_error() == Some(in_use))

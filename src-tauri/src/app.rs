@@ -122,6 +122,7 @@ struct Outcome {
 
 #[tauri::command(async)]
 fn put(folders: Vec<PathBuf>, look: Look, fps: Option<u32>, studio: Desk) -> Said<Outcome> {
+    let fps = fps.filter(|_| player::can_move());
     let mut store = Store::edit()?;
     let mut studio = studio.lock().unwrap();
     let icon = studio.paint(&look, FULL, 0.0)?;
@@ -137,6 +138,12 @@ fn put(folders: Vec<PathBuf>, look: Look, fps: Option<u32>, studio: Desk) -> Sai
     }
     login::follow(&store)?;
     Ok(out)
+}
+
+/// Some desktops on Linux leave no way to do it.
+#[tauri::command(async)]
+fn can_move() -> bool {
+    player::can_move()
 }
 
 #[derive(Serialize)]
@@ -175,11 +182,12 @@ struct Folders {
 fn folders() -> Said<Folders> {
     let mended = Store::mend(|_| true);
     let s = Store::open()?;
+    let able = player::can_move();
     let row = |e: &store::Entry| Row {
         id: e.id.clone(),
         name: name(&e.path),
         place: e.path.parent().map(system::place).unwrap_or_default(),
-        fps: e.fps.filter(|_| e.moves()),
+        fps: e.fps.filter(|_| able && e.moves()),
         state: if !e.path.is_dir() {
             "gone"
         } else if folder::has_icon(&e.path) {
@@ -264,6 +272,7 @@ pub fn run(dropped: Vec<PathBuf>) {
             waiting,
             picture_bytes,
             open_picture,
+            can_move,
             open_bytes,
             preview,
             choose_picture,

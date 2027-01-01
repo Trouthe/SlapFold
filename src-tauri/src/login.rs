@@ -5,7 +5,7 @@ use crate::store::Store;
 use crate::system;
 
 pub fn follow(store: &Store) -> Result<(), String> {
-    let moving = store.list.folders.iter().any(|e| e.moves());
+    let moving = store.list.folders.iter().any(|e| e.moves()) && player::can_move();
     system::start_at_login(moving && store.list.at_login && system::settled())
         .map_err(|e| format!("Starting at login couldn't be changed: {e}"))?;
     if player::running() {

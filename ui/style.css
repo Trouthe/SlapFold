@@ -29,7 +29,8 @@ button.quiet:hover, button[aria-expanded="true"] { color: var(--ink); background
 :focus-visible, label:has(> input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* top bar: leaves room for the window's own buttons on a Mac */
-header { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; padding: 0 10px 0 84px; font-size: 13px; }
+header { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 44px; padding: 0 10px; font-size: 13px; }
+.mac header { padding-left: 84px; }
 
 /* a newer version is out */
 #news { --done: 0%; flex: none; display: flex; align-items: center; gap: 4px; margin: 0 12px; padding: 6px 6px 6px 14px; border-radius: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 24%, var(--fill)) var(--done), var(--fill) var(--done)); }
@@ -93,6 +94,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18p
 footer { flex: none; display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-top: 1px solid var(--line); }
 #move { display: flex; align-items: center; gap: 10px; margin-right: 8px; font-weight: 550; border-radius: 9px; }
 #move:has(:disabled) { color: var(--soft); opacity: 0.55; }
+#still { margin-right: 8px; color: var(--soft); }
 #folders { margin-left: auto; }
 
 [role="switch"] { appearance: none; -webkit-appearance: none; flex: none; width: 42px; height: 25px; margin: 0; border-radius: 13px; background: var(--line); position: relative; transition: background 0.15s; }
