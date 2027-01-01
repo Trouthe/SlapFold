@@ -37,6 +37,12 @@ look_in() { # NAME DESKTOP COMMAND...
   [ -z "$(ls -A "$cats")" ] && ! gio info "$cats" | grep -q custom-icon; check "$name: undo leaves nothing behind" $?
   kill $app; wait $app 2>/dev/null; sleep 1
 }
+gio mime image/png | grep -qi slapfold; check "pictures can be opened with Slapfold" $?
+for app in packages/appimage/*.AppImage; do
+  chmod +x "$app"; "$app" set "$picture" "$HOME/Things/Taxes" foil && gio info "$HOME/Things/Taxes" | grep -q custom-icon; check "the AppImage sets a sticker" $?
+  "$app" undo "$HOME/Things/Taxes"; check "the AppImage takes it off" $?
+  "$app" "$picture" >"$out/appimage.txt" 2>&1 & sleep 9; save appimage; kill $!; sleep 1
+done
 look_in nemo X-Cinnamon nemo --no-desktop
 look_in nautilus GNOME nautilus --new-window
 look_in dolphin KDE dolphin
@@ -91,10 +97,12 @@ play_on() { # NAME DESKTOP
   save "$name-6-covered"; kill $cover; sleep 2
   only_it; check "$name: it moves again afterwards" $?
 
-  slapfold >/dev/null 2>&1 & local app=$!
-  sleep 6; save "$name-7-app"; kill $app; sleep 1
+  slapfold >"$out/$name-app.txt" 2>&1 & local app=$!
+  sleep 6; save "$name-7-app"
+  timeout 5 slapfold "$picture"; check "$name: a second start hands the picture to the open window" $?
+  sleep 3; save "$name-8-app-picture"; kill $app; sleep 1
   slapfold undo "$cats"; sleep 3; ! kill -0 $player 2>/dev/null; check "$name: the player leaves when nothing moves any more" $?
-  save "$name-8-undone"; cat "$(log)"
+  save "$name-9-undone"; cat "$(log)"
   kill $player 2>/dev/null
 }
 

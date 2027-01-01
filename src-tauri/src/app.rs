@@ -253,6 +253,10 @@ fn arrived(app: &AppHandle, paths: impl IntoIterator<Item = PathBuf>) {
 }
 
 pub fn run(dropped: Vec<PathBuf>) {
+    #[cfg(target_os = "linux")]
+    if system::hand_over(&dropped) {
+        return;
+    }
     let dropped = dropped.into_iter().filter(|p| p.exists()).collect();
     let app = tauri::Builder::default();
     // Windows opens another copy each time, so that one hands over and leaves. A Mac asks one that is

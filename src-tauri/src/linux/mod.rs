@@ -5,7 +5,9 @@ pub mod folder;
 pub mod player;
 
 use std::ffi::OsStr;
-use std::io::Result;
+use std::io::{Read, Result, Write};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -58,7 +60,6 @@ fn ask<A: AsRef<OsStr>>(tool: &str, args: &[A]) -> Option<String> {
 
 /// A path written the way links are.
 fn link(p: &Path) -> String {
-    use std::os::unix::ffi::OsStrExt;
     let letter = |b: &u8| match b {
         b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'/' | b'-' | b'.' | b'_' | b'~' => (*b as char).to_string(),
         b => format!("%{b:02X}"),
@@ -87,8 +88,32 @@ pub fn open_permission() -> Result<()> {
     Ok(())
 }
 
-/// File managers start the app with the picture, so there is nothing to listen for.
-pub fn on_right_click(_: impl Fn(Vec<PathBuf>) + Send + Sync + 'static) {}
+fn door() -> PathBuf {
+    crate::store::dir().join("window.sock")
+}
+
+/// File managers start the app again for each picture. This gives the picture to the window that is
+/// already open, and says whether there was one.
+pub fn hand_over(paths: &[PathBuf]) -> bool {
+    let Ok(mut there) = UnixStream::connect(door()) else { return false };
+    let list: Vec<_> = paths.iter().filter_map(|p| real(p)).map(|p| p.into_os_string().into_vec()).collect();
+    there.write_all(&list.join(&0)).is_ok()
+}
+
+/// Calls `f` with the pictures that another start of the app hands over.
+pub fn on_right_click(f: impl Fn(Vec<PathBuf>) + Send + Sync + 'static) {
+    // Nobody answered there, or this window wouldn't have opened.
+    let _ = std::fs::create_dir_all(crate::store::dir()).and_then(|_| std::fs::remove_file(door()));
+    let Ok(door) = UnixListener::bind(door()) else { return };
+    std::thread::spawn(move || {
+        for mut caller in door.incoming().flatten() {
+            let mut list = Vec::new();
+            if caller.read_to_end(&mut list).is_ok() {
+                f(list.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| OsStr::from_bytes(p).into()).collect());
+            }
+        }
+    });
+}
 
 /// Terminals already see what the app prints.
 pub fn use_terminal() {}
