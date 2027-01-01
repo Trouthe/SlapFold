@@ -104,11 +104,21 @@ fn written(icon: &Path) -> Vec<u8> {
 
 // ---------------------------------------------------------------- both together
 
+/// KDE and LXQt look at the file, all the others at the notes.
+fn by_file() -> bool {
+    on(&["KDE", "LXQt"])
+}
+
 /// The icon's path. Every sticker has its own file, so this also tells ours from someone else's.
 pub fn stamp(folder: &Path) -> Option<String> {
     let file = || String::from_utf8(icon_in(&fs::read(folder.join(FILE)).ok()?)?).ok();
-    let [note, _] = notes(folder);
-    note.map(|n| unlink(&n)).or_else(file)
+    let note = || notes(folder)[0].as_deref().map(unlink);
+    if by_file() { file().or_else(note) } else { note().or_else(file) }
+}
+
+/// Left over from a sticker that was replaced in another way since. Nobody wants that one back.
+fn left_over(icon: &str) -> bool {
+    Path::new(&unlink(icon)).starts_with(crate::store::dir().join("icons"))
 }
 
 /// A link turned back into a path.
@@ -123,9 +133,9 @@ fn unlink(s: &str) -> String {
     String::from_utf8_lossy(&out).replace('\\', r"\\")
 }
 
+/// True if the sticker shows, which takes both: a clean-up tool may have removed only one of them.
 pub fn has_icon(folder: &Path) -> bool {
-    // Reading the file is quick, and asking for the notes is not.
-    fs::read(folder.join(FILE)).is_ok_and(|b| icon_in(&b).is_some()) || notes(folder)[0].is_some()
+    fs::read(folder.join(FILE)).is_ok_and(|b| icon_in(&b).is_some()) && (by_file() || notes(folder)[0].is_some())
 }
 
 pub fn check(folder: &Path) -> Result<(), String> {
@@ -167,8 +177,11 @@ fn tell(folder: &Path) {
 /// Keeps a copy of any settings that are already there, then sets the new icon.
 pub fn set(folder: &Path, png: &[u8], files: &Path) -> Result<Before, String> {
     check(folder)?;
-    let mut before = Before { notes: notes(folder), ..Default::default() };
-    if let Ok(old) = fs::read(folder.join(FILE)) {
+    let mut before = Before { notes: notes(folder).map(|n| n.filter(|n| !left_over(n))), ..Default::default() };
+    if let Ok(mut old) = fs::read(folder.join(FILE)) {
+        if icon_in(&old).is_some_and(|i| left_over(&String::from_utf8_lossy(&i))) {
+            old = with_icon(&old, None);
+        }
         let keep = files.join("before");
         fs::write(&keep, old).map_err(|e| format!("The old icon couldn't be saved first: {e}"))?;
         before.icon = Some(keep);
@@ -198,7 +211,7 @@ pub fn replace(folder: &Path, png: &[u8], files: &Path) -> Result<(), String> {
     for (name, value) in NOTES.iter().zip(notes_for(&icon)) {
         noted &= note(folder, name, Some(&value));
     }
-    if !noted && !on(&["KDE", "LXQt"]) {
+    if !noted && !by_file() {
         return Err("Your desktop didn't accept the icon. It needs two small packages: glib (for “gio”) and gvfs.".into());
     }
     tell(folder);
@@ -227,13 +240,14 @@ fn take_off(folder: &Path, before: &Before, icon: &Path) -> io::Result<()> {
     let now = fs::read(&file).unwrap_or_default();
     if icon_in(&now) == Some(written(icon)) {
         let old = before.icon.as_ref().and_then(|p| fs::read(p).ok());
-        let (rest, old_rest) = (with_icon(&now, None), old.as_ref().map(|o| with_icon(o, None)));
+        let base = old.clone().unwrap_or_default();
         // If nothing else has changed since, the old file goes back exactly.
-        match (old, old_rest) {
-            (Some(old), Some(r)) if r == rest || (blank(&r) && blank(&rest)) => fs::write(&file, old)?,
-            (Some(old), _) => fs::write(&file, with_icon(&now, icon_in(&old).as_deref()))?,
-            (None, _) if blank(&rest) => fs::remove_file(&file)?,
-            (None, _) => fs::write(&file, rest)?,
+        let same = now == with_icon(&base, Some(&written(icon)));
+        let new = if same { base } else { with_icon(&now, icon_in(&base).as_deref()) };
+        if old.is_none() && blank(&new) {
+            fs::remove_file(&file)?;
+        } else {
+            fs::write(&file, new)?;
         }
     }
     tell(folder);
@@ -258,14 +272,7 @@ mod tests {
         crate::store::png(&image::RgbaImage::from_pixel(256, 256, image::Rgba([r, 80, 90, 255])))
     }
 
-    /// Build machines have no desktop, so the notes are only checked where there is one.
-    fn desktop() -> bool {
-        let d = std::env::temp_dir();
-        note(&d, "metadata::slapfold-test", Some("1")) && note(&d, "metadata::slapfold-test", None)
-    }
-
     fn put(f: &Path, files: &Path) -> Before {
-        std::env::set_var("XDG_CURRENT_DESKTOP", if desktop() { "GNOME" } else { "KDE" });
         set(f, &png(200), files).unwrap()
     }
 
@@ -276,7 +283,7 @@ mod tests {
         assert!(has_icon(&f) && before.icon.is_none());
         assert_eq!(stamp(&f).unwrap(), files.join("icon.png").to_string_lossy());
         undo(&f, &before, stamp(&f).as_deref(), false).unwrap();
-        assert!(!has_icon(&f));
+        assert!(!has_icon(&f) && stamp(&f).is_none());
         assert_eq!(fs::read_dir(&f).unwrap().count(), 0);
         assert_eq!(notes(&f), [None, None]);
         fs::remove_dir_all(d).unwrap();
@@ -292,13 +299,14 @@ mod tests {
         ] {
             let (d, f, files) = temp("older");
             fs::write(f.join(FILE), old).unwrap();
-            let noted = desktop() && note(&f, NOTES[0], Some("file:///usr/share/pixmaps/x%20y.png"));
+            let theirs = Some("file:///usr/share/pixmaps/x%20y.png");
+            assert!(note(&f, NOTES[0], theirs));
             let before = put(&f, &files);
             assert_eq!(stamp(&f).unwrap(), files.join("icon.png").to_string_lossy());
             assert_eq!(icon_in(&fs::read(f.join(FILE)).unwrap()).unwrap(), written(&files.join("icon.png")));
             undo(&f, &before, stamp(&f).as_deref(), false).unwrap();
             assert_eq!(fs::read(f.join(FILE)).unwrap(), old);
-            assert_eq!(notes(&f)[0].as_deref(), noted.then_some("file:///usr/share/pixmaps/x%20y.png"));
+            assert_eq!(notes(&f)[0].as_deref(), theirs);
             fs::remove_dir_all(d).unwrap();
         }
     }
@@ -321,10 +329,12 @@ mod tests {
         let (d, f, files) = temp("theirs");
         let before = put(&f, &files);
         let ours = stamp(&f);
-        let theirs = b"[Desktop Entry]\nIcon=folder-music\n";
+        let (theirs, icon) = (b"[Desktop Entry]\nIcon=folder-music\n", Some("file:///usr/share/icons/theirs.png"));
         fs::write(f.join(FILE), theirs).unwrap();
+        assert!(note(&f, NOTES[0], icon));
         undo(&f, &before, ours.as_deref(), false).unwrap();
         assert_eq!(fs::read(f.join(FILE)).unwrap(), theirs);
+        assert_eq!(notes(&f), [icon.map(String::from), None]);
         fs::remove_dir_all(d).unwrap();
     }
 
