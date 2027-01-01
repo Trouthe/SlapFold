@@ -184,10 +184,11 @@ fn tell(folder: &Path, before: Option<SystemTime>) {
 pub fn set(folder: &Path, png: &[u8], files: &Path) -> Result<Before, String> {
     check(folder)?;
     let mut before = Before { notes: notes(folder).map(|n| n.filter(|n| !left_over(n))), ..Default::default() };
-    if let Ok(mut old) = fs::read(folder.join(FILE)) {
-        if icon_in(&old).is_some_and(|i| left_over(&String::from_utf8_lossy(&i))) {
-            old = with_icon(&old, None);
-        }
+    let mut old = fs::read(folder.join(FILE)).ok();
+    if let Some(o) = old.take_if(|o| icon_in(o).is_some_and(|i| left_over(&String::from_utf8_lossy(&i)))) {
+        old = Some(with_icon(&o, None)).filter(|o| !blank(o));
+    }
+    if let Some(old) = old {
         let keep = files.join("before");
         fs::write(&keep, old).map_err(|e| format!("The old icon couldn't be saved first: {e}"))?;
         before.icon = Some(keep);
@@ -328,6 +329,19 @@ mod tests {
         undo(&f, &before, ours.as_deref(), false).unwrap();
         assert!(!has_icon(&f));
         assert!(fs::read_to_string(f.join(FILE)).unwrap().contains("ViewMode=1"));
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn our_own_old_stickers_never_come_back() {
+        let (d, f, files) = temp("ours");
+        let gone = crate::store::dir().join("icons/123/icon.png");
+        fs::write(f.join(FILE), with_icon(b"", Some(&written(&gone)))).unwrap();
+        assert!(note(&f, NOTES[0], Some(&link(&gone))));
+        let before = put(&f, &files);
+        undo(&f, &before, stamp(&f).as_deref(), false).unwrap();
+        assert_eq!(fs::read_dir(&f).unwrap().count(), 0);
+        assert_eq!(notes(&f), [None, None]);
         fs::remove_dir_all(d).unwrap();
     }
 
