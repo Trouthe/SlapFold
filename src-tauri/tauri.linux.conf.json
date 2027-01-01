@@ -11,9 +11,10 @@
           "gvfs",
           "libglib2.0-bin"
         ],
-        "desktopTemplate": "slapfold.desktop",
+        "desktopTemplate": "linux/slapfold.desktop",
         "files": {
-          "/usr/share/kio/servicemenus/slapfold.desktop": "slapfold-kde.desktop"
+          "/usr/share/kio/servicemenus/slapfold.desktop": "linux/kde-menu.desktop",
+          "/usr/share/nemo/actions/slapfold.nemo_action": "linux/nemo-menu.nemo_action"
         }
       }
     }
