@@ -61,7 +61,7 @@ They are built not to. Twenty of them with the same foil use about 25 MB of memo
 Stickers only move on the desktop. Everywhere else you see the same sticker, standing still.
 
 **Why does my Mac ask for permission?**<br>
-Slapfold needs to reach the folders you choose. For moving stickers it also asks Finder where your icons are, so each sticker stays on its folder.
+Slapfold needs to reach the folders you choose. For moving stickers it also asks Finder where your icons are, so each sticker stays on its folder. Click **Allow** when it asks. If you said no by mistake, open System Settings, then Privacy & Security, then Automation, and turn on Finder under Slapfold.
 
 **Does it send my pictures anywhere?**<br>
 No. Everything happens on your computer. There is no account and no tracking.

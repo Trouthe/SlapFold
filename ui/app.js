@@ -169,6 +169,11 @@ const put = attempt(async (folders) => {
   else if (moving() && !folders.some((f) => /\/Desktop\/[^/]+\/?$/.test(f))) say("Done. It stays still here, because stickers only move on the desktop.", true);
   else say(done.length === 1 ? `Done. “${done[0]}” has its sticker.` : `Done. ${done.length} folders have their stickers.`);
   await list();
+  // macOS asks its question a moment later. If the answer was no, say so here rather than leaving a still sticker.
+  if (moving()) setTimeout(async () => {
+    await list();
+    if (!$("#blocked").hidden && !$("#list").open) $("#list").showModal();
+  }, 2500);
 });
 $("#folders").onclick = attempt(async () => put(await invoke("choose_folders")));
 $("#save").onclick = attempt(async () => {
@@ -332,7 +337,7 @@ const list = attempt(async () => {
     name.textContent = r.name;
     more.textContent = r.state === "gone" ? "This folder was moved or deleted"
       : r.state === "lost" ? "Something removed this sticker"
-      : `${r.place} · ${r.fps ? `Moving, ${r.fps} fps` : "Still"}`;
+      : `${r.place} · ${!r.fps ? "Still" : s.blocked ? "Waiting for permission to move" : `Moving, ${r.fps} fps`}`;
     text.append(name, more);
     acts.className = "acts";
     if (r.state === "lost") acts.append(button("Put back", () => invoke("put_back", { id: r.id })));

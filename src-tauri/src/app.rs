@@ -234,6 +234,7 @@ fn show_folder(id: String) -> Said<()> {
     std::process::Command::new("/usr/bin/open").arg("-R").arg(&e.path).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Opens the page that lists Slapfold once macOS has asked about it.
 #[tauri::command(async)]
 fn open_permission() -> Said<()> {
     let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation";
@@ -267,11 +268,12 @@ pub fn run() {
         ])
         .setup(|app| {
             // Carry on with folders that were moving before, for example after an update.
-            if !player::running() {
+            std::thread::spawn(|| {
+                player::retire_old();
                 if let Ok(s) = Store::open() {
                     let _ = login::follow(&s);
                 }
-            }
+            });
             app.get_webview_window("main").map(|w| w.show()).transpose()?;
             Ok(())
         })
@@ -284,4 +286,15 @@ pub fn run() {
                 let _ = app.emit("waiting", ());
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    /// Leaving this out makes macOS refuse without asking, and stickers never move.
+    #[test]
+    fn the_app_may_ask_finder() {
+        assert!(include_str!("../Entitlements.plist").contains("com.apple.security.automation.apple-events"));
+        assert!(include_str!("../tauri.conf.json").contains("\"entitlements\": \"Entitlements.plist\""));
+        assert!(include_str!("../Info.plist").contains("NSAppleEventsUsageDescription"));
+    }
 }

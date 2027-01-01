@@ -19,6 +19,7 @@ use objc2_io_surface::*;
 use objc2_quartz_core::*;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::os::fd::AsRawFd;
 use std::path::Path;
 use std::ptr::NonNull;
@@ -582,6 +583,31 @@ pub fn running() -> bool {
     lock_file().is_ok_and(|f| unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0)
 }
 
+/// Tells one build of the app from another, so an update never leaves an old player running.
+fn build() -> String {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let made = std::fs::metadata(&exe).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    format!("{} {}", made.unwrap_or_default().as_millis(), exe.display())
+}
+
+/// Stops a player that belongs to another build, and waits for it to go.
+pub fn retire_old() {
+    if !running() {
+        return;
+    }
+    let note = std::fs::read_to_string(store::dir().join("player.lock")).unwrap_or_default();
+    let Some((pid, made)) = note.split_once(' ') else { return };
+    // The lock is held, so this number still belongs to the player that wrote it.
+    let Some(pid) = pid.parse::<i32>().ok().filter(|p| *p > 1 && made != build()) else { return };
+    unsafe { libc::kill(pid, libc::SIGTERM) };
+    for _ in 0..40 {
+        if !running() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// Tells a running player to read the list again.
 pub fn nudge() {
     let c = NSDistributedNotificationCenter::defaultCenter();
@@ -590,10 +616,11 @@ pub fn nudge() {
 
 pub fn run() {
     // Only one player at a time. The lock goes away by itself when this program ends.
-    let Ok(lock) = lock_file() else { return };
+    let Ok(mut lock) = lock_file() else { return };
     if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
         return;
     }
+    let _ = lock.set_len(0).and_then(|_| write!(lock, "{} {}", std::process::id(), build()));
     let mtm = MainThreadMarker::new().expect("the main thread");
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
@@ -612,20 +639,16 @@ pub fn run() {
     }));
 
     // Finder may not be ready just after login, and the permission may not have been given yet.
-    every(0.05, move || {
-        if p.look(true) {
-            p.reload();
-            return false;
-        }
-        later(3.0, move || start(p));
-        false
-    });
+    later(0.05, move || start(p));
     fn start(p: P) {
         if p.look(true) {
-            p.reload()
-        } else {
-            later(3.0, move || start(p))
+            return p.reload();
         }
+        // Nothing left to move, so there is no reason to keep asking.
+        if Store::open().is_ok_and(|s| !s.list.folders.iter().any(|e| e.moves())) {
+            std::process::exit(0);
+        }
+        later(3.0, move || start(p))
     }
 
     let changed = RcBlock::new(move |_: NonNull<NSNotification>| {
