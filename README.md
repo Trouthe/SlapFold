@@ -19,21 +19,21 @@ Slapfold cuts out your picture for you and gives it a clean sticker edge. No edi
 
 ## Make it shine
 
-Pick **Foil** and your sticker gets a holographic edge. Turn on **Make it move** and it shimmers on your desktop.
+Click one of the shiny colors and your sticker gets a holographic edge. Leave **Moving** on and it shimmers on your desktop.
 
 <div align="center">
 <img src="docs/foil.webp" width="860" alt="Four stickers with shimmering foil edges in rainbow, oil slick, sunset and gold.">
 <br><br>
 </div>
 
-There are seven foils: Rainbow, Oil slick, Pearl, Gold leaf, Chrome, Sunset and Volt. You can change the shine, glitter and swirl, or press **Shuffle** for a new pattern.
+There are seven foils: Rainbow, Oil slick, Pearl, Gold leaf, Chrome, Sunset and Volt. Press **Adjust** to change the border, shine, glitter and swirl, or to shuffle the pattern.
 
 ## The whole app is one window
 
 <div align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.png">
-  <img src="docs/app-light.png" width="760" alt="The Slapfold window. A cat sticker with a rainbow foil edge is on the left, and the choices for its look are on the right.">
+  <img src="docs/app-light.png" width="760" alt="The Slapfold window. A cat sticker with a rainbow foil edge, a row of looks below it, and a button that says Put on a folder.">
 </picture>
 </div>
 
@@ -49,7 +49,7 @@ There are seven foils: Rainbow, Oil slick, Pearl, Gold leaf, Chrome, Sunset and 
 No. It adds one hidden icon file, and that's all.
 
 **Can I go back?**<br>
-Yes. Open **Your folders** and press **Undo**. If the folder had a different icon before, that one comes back.
+Yes. Click the small folder at the top of the window and press **Undo**. If the folder had a different icon before, that one comes back.
 
 **Which pictures work best?**<br>
 Logos and drawings on a plain or see-through background get a proper cut-out shape. A busy photo works too, but it keeps its full square with rounded corners. You can use PNG, JPG, WebP, SVG, GIF, BMP and TIFF, and HEIC on a Mac.
