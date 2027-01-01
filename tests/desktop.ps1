@@ -26,6 +26,8 @@ public static class Desk {
   [DllImport("kernel32")] static extern bool QueryProcessCycleTime(IntPtr p, out ulong n);
   public static ulong Cycles(IntPtr p) { ulong n; QueryProcessCycleTime(p, out n); return n; }
   public static void Ctrl(bool down) { keybd_event(0x11, 0, down ? 0u : 2u, UIntPtr.Zero); }
+  // Windows counts an unseen border of about 8 pixels as part of the window.
+  public static bool Fits(IntPtr w, Rectangle area) { Rect r; area.Inflate(10, 10); return GetWindowRect(w, out r) && area.Contains(Rectangle.FromLTRB(r.L, r.T, r.R, r.B)); }
   public static List<Rectangle> Stickers() {
     var all = new List<Rectangle>();
     EnumWindows((w, l) => {
@@ -192,14 +194,15 @@ Check "the player stops when asked" ($player.WaitForExit(3000))
 
 # Opening the app starts the player again, now and after every restart
 $window = Start-Process $app "`"$picture`"" -PassThru
-Check "opening the app starts the stickers" (Wait-For 20 { [Desk]::Stickers().Count -eq 3 })
-Start-Sleep 5
+# Its window covers some of them, and those wait until they can be seen.
+Check "opening the app starts the stickers" (Wait-For 20 { [Desk]::Stickers().Count -ge 1 })
+Start-Sleep 5; $window.Refresh()
 Save "9-app"
+Check "the app fits on a small screen" ([Desk]::Fits($window.MainWindowHandle, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea))
 Check "they will start at login" ((LoginItem) -like "*slapfold.exe*--player")
-[void]$window.CloseMainWindow()
+$window.Refresh(); [void]$window.CloseMainWindow()
 Check "the app closes" ($window.WaitForExit(5000))
-Start-Sleep 1
-Check "stickers carry on without it" ([Desk]::Stickers().Count -eq 3)
+Check "stickers carry on without it" (Wait-For 5 { [Desk]::Stickers().Count -eq 3 })
 
 # Undo, and take it all off again
 foreach ($f in $folders) { Start-Process $app -ArgumentList "undo", "`"$f`"" -Wait -WindowStyle Hidden }
