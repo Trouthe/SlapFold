@@ -3,6 +3,7 @@
 //! A custom icon is a hidden file called `Icon` plus a carriage return, and one flag on the folder.
 //! Never ask Finder to `update` a folder through AppleScript afterwards: it wipes the icon.
 
+use objc2::rc::autoreleasepool;
 use objc2::AllocAnyThread;
 use objc2_app_kit::{NSImage, NSWorkspace, NSWorkspaceIconCreationOptions};
 use objc2_foundation::{NSData, NSString};
@@ -11,6 +12,8 @@ use std::ffi::CString;
 use std::fs;
 use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
 
 const FILE: &str = "Icon\r";
 const INFO: &std::ffi::CStr = c"com.apple.FinderInfo";
@@ -64,14 +67,29 @@ fn text(p: &Path) -> objc2::rc::Retained<NSString> {
 }
 
 fn put(folder: &Path, png: Option<&[u8]>) -> bool {
-    let image = match png {
-        Some(b) => match NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(b)) {
-            Some(i) => Some(i),
-            None => return false,
-        },
-        None => None,
-    };
-    NSWorkspace::sharedWorkspace().setIcon_forFile_options(image.as_deref(), &text(folder), NSWorkspaceIconCreationOptions(0))
+    // macOS mixes icons up when two are set at the same moment, so everything here takes turns,
+    // down to letting go of the picture.
+    static TURN: Mutex<()> = Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    autoreleasepool(|_| {
+        let image = match png {
+            Some(b) => match NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(b)) {
+                Some(i) => Some(i),
+                None => return false,
+            },
+            None => None,
+        };
+        // Now and then macOS gives up halfway and leaves a blank icon behind. Asking again works.
+        (0..3).any(|n| {
+            std::thread::sleep(Duration::from_millis(n * 40));
+            let done = NSWorkspace::sharedWorkspace().setIcon_forFile_options(
+                image.as_deref(),
+                &text(folder),
+                NSWorkspaceIconCreationOptions(0),
+            );
+            done && has_icon(folder) == png.is_some()
+        })
+    })
 }
 
 /// Keeps a copy of any icon that is already there, then sets the new one.
@@ -82,7 +100,14 @@ pub fn set(folder: &Path, png: &[u8], keep: &Path) -> Result<Before, String> {
         fs::copy(folder.join(FILE), keep).map_err(|e| format!("The old icon couldn't be saved first: {e}"))?;
         before.icon = Some(keep.into());
     }
-    replace(folder, png)?;
+    if let Err(e) = replace(folder, png) {
+        // Leave the folder the way it was, not with half an icon.
+        put(folder, None);
+        if let Some(old) = &before.icon {
+            let _ = bring_back(folder, old);
+        }
+        return Err(e);
+    }
     before.git = skip_in_git(folder);
     Ok(before)
 }
@@ -236,6 +261,21 @@ mod tests {
         assert_eq!(git(&["status", "--porcelain"]), "");
         undo(&f, &before, stamp(&f).as_deref(), false).unwrap();
         assert_eq!(fs::read(&file).unwrap_or_default(), first);
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_failed_icon_leaves_the_folder_as_it_was() {
+        let d = temp("failed");
+        let f = d.join("My “földer” 📁");
+        assert!(set(&f, b"not a picture", &d.join("old")).is_err());
+        assert_eq!(fs::read_dir(&f).unwrap().count(), 0);
+        assert!(put(&f, Some(&png(10))));
+        let fork = || fs::read(f.join(FILE).join("..namedfork/rsrc")).unwrap();
+        let first = fork();
+        assert!(set(&f, b"not a picture", &d.join("old")).is_err());
+        assert!(has_icon(&f));
+        assert_eq!(fork(), first);
         fs::remove_dir_all(d).unwrap();
     }
 
