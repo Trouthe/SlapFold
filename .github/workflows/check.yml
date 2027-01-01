@@ -81,3 +81,39 @@ jobs:
           name: desktop-test
           path: out/
           if-no-files-found: ignore
+
+  # Lets an old version replace itself with a newer one that is served from the same machine.
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      # Two builds are needed here, and how fast they run doesn't matter.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Build an old and a new version
+        shell: bash
+        run: tests/update/build.sh
+      - name: Update on a Mac
+        if: runner.os == 'macOS'
+        timeout-minutes: 6
+        run: tests/update/mac.sh
+      - name: Update on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        timeout-minutes: 6
+        run: tests/update/windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-test-${{ runner.os }}
+          path: out/shots
+          if-no-files-found: ignore
