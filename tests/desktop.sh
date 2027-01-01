@@ -20,18 +20,36 @@ $exe set $root/src-tauri/icons/icon.png $cats foil 24
 check "a sticker goes on a folder" $?
 has $cats; check "and it is there" $?
 
-# Right-click a picture, the way Finder does it. The app isn't open yet.
-/System/Library/CoreServices/pbs -update
+# Right-click a picture. The app isn't open yet.
 cat > $out/click.swift <<'S'
 import AppKit
-let board = NSPasteboard.withUniqueName()
-board.clearContents()
-board.writeObjects([NSURL(fileURLWithPath: CommandLine.arguments[1])])
-exit(NSPerformService("Make a folder sticker", board) ? 0 : 1)
+// click menu X Y: right-clicks there.   click ask FILE: chooses our entry for that picture, as Finder would.
+let a = CommandLine.arguments
+_ = NSApplication.shared
+if a[1] == "menu" {
+    let p = CGPoint(x: Double(a[2])!, y: Double(a[3])!)
+    for t in [CGEventType.mouseMoved, .rightMouseDown, .rightMouseUp] {
+        CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .right)?.post(tap: .cghidEventTap)
+        usleep(200_000)
+    }
+} else {
+    NSUpdateDynamicServices()
+    let board = NSPasteboard.withUniqueName()
+    board.clearContents()
+    board.writeObjects([NSURL(fileURLWithPath: a[2])])
+    exit(NSPerformService("Make a folder sticker", board) ? 0 : 1)
+}
 S
 swiftc -o $out/click $out/click.swift
-$out/click $root/docs/hero.png; check "pictures offer to become a sticker" $?
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f $app
+/System/Library/CoreServices/pbs -update
+cp $root/docs/hero.png ~/Desktop/Picture.png; sleep 2
+at=$(osascript -e 'tell application "Finder" to get desktop position of file "Picture.png" of desktop'); echo "  the picture is at $at"
+$out/click menu ${at%%,*} ${at##*, }; sleep 2; save mac-0-menu
+osascript -e 'tell application "System Events" to key code 53'; sleep 1
+waitfor 20 $out/click ask ~/Desktop/Picture.png; check "pictures offer to become a sticker" $?
 waitfor 10 pgrep -qx slapfold; check "and the app opens" $?
+pgrep -qx slapfold || { /System/Library/CoreServices/pbs -dump | grep -A12 slapfold; open -a $app ~/Desktop/Picture.png }
 sleep 4; save mac-1-right-click
 waitfor 10 test -s "$data/player.json"; cat "$data/player.json" 2>/dev/null; echo
 ls ~/Library/LaunchAgents | grep -q slapfold; check "stickers will start at login" $?
@@ -47,4 +65,4 @@ wipe $cats; sleep 20; ! has $cats; check "but not when it goes twice, in case so
 $exe undo $cats; check "undo works" $?
 [[ -z $(ls -A $cats) ]]; check "and leaves nothing behind" $?
 waitfor 20 zsh -c '! pgrep -qf "slapfold --player"'; check "the player stops by itself when nothing is left" $?
-rm -f $out/click $out/click.swift; exit $failed
+rm -f $out/click $out/click.swift ~/Desktop/Picture.png; exit $failed

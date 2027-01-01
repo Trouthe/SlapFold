@@ -21,7 +21,7 @@
 			<key>NSMessage</key><string>makeSticker</string>
 			<key>NSPortName</key><string>Slapfold</string>
 			<key>NSSendFileTypes</key><array><string>public.image</string></array>
-			<key>NSRequiredContext</key><dict/>
+			<key>NSRequiredContext</key><dict><key>NSApplicationIdentifier</key><string>com.apple.finder</string></dict>
 		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
