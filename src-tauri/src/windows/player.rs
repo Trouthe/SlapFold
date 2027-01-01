@@ -458,8 +458,8 @@ impl Drop for Icon {
 /// What the left mouse button is doing. Numbers point into the list of icons.
 enum Hand {
     Up,
-    /// Pressed, but nothing of ours has moved yet. `None` when it has nothing to do with us.
-    Down(Option<(POINT, Option<usize>)>),
+    /// Pressed on the desktop or not, and where a drag of ours could start from.
+    Down(bool, Option<(POINT, Option<usize>)>),
     Dragging(Vec<usize>),
     /// Let go. Explorer needs a moment to say where things went...
     Dropped(Vec<usize>, Instant, usize),
@@ -648,21 +648,22 @@ impl Player {
         self.hand = match std::mem::replace(&mut self.hand, Hand::Up) {
             Hand::Up if down => {
                 let on = self.icons.iter().enumerate().filter(|(_, i)| i.hit(p)).min_by_key(|(_, i)| i.far(p)).map(|(k, _)| k);
-                Hand::Down(desk.bare(p.x, p.y).then_some((p, on)))
+                let ours = desk.bare(p.x, p.y);
+                Hand::Down(ours, ours.then_some((p, on)))
             }
             Hand::Up => Hand::Up,
-            Hand::Down(ours) if !down => {
-                if ours.is_some() {
-                    // A click can rename, sort, delete or open something.
+            Hand::Down(ours, _) if !down => {
+                if ours {
+                    // A click can rename, sort or delete something, and moving one icon can push others along.
                     self.refresh = self.refresh.min(now + ms(700));
                 }
                 Hand::Up
             }
-            Hand::Down(Some((from, on))) if (p.x - from.x).abs().max((p.y - from.y).abs()) > 3 => {
+            Hand::Down(ours, Some((from, on))) if (p.x - from.x).abs().max((p.y - from.y).abs()) > 3 => {
                 let picked = |i: &Icon| i.item.as_ref().is_some_and(|p| desk.picked(p));
                 let who: Vec<usize> = (0..self.icons.len()).filter(|k| Some(*k) == on || picked(&self.icons[*k])).collect();
                 if who.is_empty() {
-                    Hand::Down(None)
+                    Hand::Down(ours, None)
                 } else {
                     who.iter().for_each(|k| self.icons[*k].away = true);
                     self.say(|| format!("drag: {} hidden", who.len()));
