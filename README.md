@@ -39,9 +39,11 @@ There are seven foils: Rainbow, Oil slick, Pearl, Gold leaf, Chrome, Sunset and 
 
 ## Get it
 
-- **Mac:** works today. The first download is being prepared. Until then you can [build it yourself](#build-it-yourself).
-- **Windows:** coming next.
-- **Linux:** after that.
+- **Mac:** works today.
+- **Windows:** works today, on Windows 10 and 11.
+- **Linux:** being built now.
+
+Downloads come later, once everything is finished. Until then you can [build it yourself](#build-it-yourself).
 
 ## Questions
 
