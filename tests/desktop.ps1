@@ -182,6 +182,13 @@ if ($here) {
   $during = Drag 38 30 850 120
   Check "stickers stay put while something else is dragged" ($during -eq 3)
 
+  # Something wipes one
+  $ini = Join-Path $folders[0] "desktop.ini"
+  Remove-Item -Force $ini
+  Check "a wiped sticker comes back by itself" (Wait-For 25 { Test-Path $ini })
+  Remove-Item -Force $ini; Start-Sleep 17
+  Check "but not when it goes twice, in case someone meant it" (-not (Test-Path $ini))
+
   # Win+D
   [Desk]::Move(5, 5)
   [Desk]::ShowDesktop(); Start-Sleep 2
@@ -207,6 +214,15 @@ Start-Sleep 5; $window.Refresh()
 Save "9-app"
 Check "the app fits on a small screen" ([Desk]::Fits($window.MainWindowHandle, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea))
 Check "they will start at login" ((LoginItem) -like "*slapfold.exe*--player")
+
+# Right-click a picture while the app is open
+$item = (New-Object -ComObject Shell.Application).NameSpace("$root\docs").ParseName("hero.png")
+$verb = $item.Verbs() | Where-Object { ($_.Name -replace "&") -eq "Make a folder sticker" }
+Check "pictures offer to become a sticker" ($null -ne $verb)
+if ($verb) { $verb.DoIt() }
+Start-Sleep 5
+Save "9-right-click"
+Check "and it goes to the window that is already open" (@(Get-Process slapfold).Count -eq 2)
 $window.Refresh(); [void]$window.CloseMainWindow()
 Check "the app closes" ($window.WaitForExit(5000))
 Check "stickers carry on without it" (Wait-For 5 { [Desk]::Stickers().Count -eq 3 })
@@ -221,6 +237,7 @@ Save "10-undone"
 Start-Process (Join-Path $env:LOCALAPPDATA "Slapfold\uninstall.exe") "/S" -Wait
 Check "it uninstalls" (Wait-For 15 { -not (Test-Path $app) })
 Check "and no longer starts at login" (-not (LoginItem))
+Check "and leaves the menu for pictures" (-not (Test-Path "HKCU:\Software\Classes\SystemFileAssociations\image\shell\Slapfold"))
 Remove-Item -Recurse -Force $folders
 
 Write-Host "`n--- player"

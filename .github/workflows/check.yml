@@ -28,6 +28,26 @@ jobs:
           workspaces: src-tauri
       - run: cargo test --manifest-path src-tauri/Cargo.toml
 
+  # Builds the app, then uses it on a real desktop.
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run build
+      - name: Try it on the desktop
+        timeout-minutes: 6
+        run: tests/desktop.sh src-tauri/target/release/bundle/macos/Slapfold.app
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-test-mac
+          path: out/
+          if-no-files-found: ignore
+
   # Builds the installer, then uses it on a real desktop.
   windows:
     runs-on: windows-latest

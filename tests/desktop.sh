@@ -1,0 +1,50 @@
+#!/bin/zsh
+# Uses Slapfold on a real Mac desktop, and looks at the screen.
+# Meant for a build machine. It installs the app, makes a folder on the desktop and allows the app to ask Finder.
+root=${0:A:h:h}; out=$root/out; mkdir -p $out; failed=0
+app=/Applications/Slapfold.app; exe=$app/Contents/MacOS/slapfold; data="$HOME/Library/Application Support/Slapfold"
+check() { if [[ $2 == 0 ]]; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi }
+waitfor() { local end=$((SECONDS + $1)); shift; while ((SECONDS < end)); do "$@" && return 0; sleep 0.3; done; return 1 }
+save() { screencapture -x $out/$1.png || echo "  (no screenshot of $1)" }
+has() { xattr $1 2>/dev/null | grep -q FinderInfo && [[ -e $1/Icon$'\r' ]] }
+wipe() { rm -f $1/Icon$'\r'; xattr -d com.apple.FinderInfo $1 2>/dev/null }
+
+sw_vers -productVersion; uname -m
+ditto $1 $app
+# The question macOS asks about Finder can't be clicked here, so the answer is written down first.
+now=$(date +%s)
+sqlite3 "$HOME/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier_type, indirect_object_identifier, flags, last_modified) VALUES ('kTCCServiceAppleEvents', 'io.github.trouthe.slapfold', 0, 2, 3, 1, 0, 'com.apple.finder', 0, $now);" || echo "  (the answer couldn't be written)"
+
+cats=~/Desktop/Cats; mkdir -p $cats
+$exe set $root/src-tauri/icons/icon.png $cats foil 24
+check "a sticker goes on a folder" $?
+has $cats; check "and it is there" $?
+
+# Right-click a picture, the way Finder does it. The app isn't open yet.
+/System/Library/CoreServices/pbs -update
+cat > $out/click.swift <<'S'
+import AppKit
+let board = NSPasteboard.withUniqueName()
+board.clearContents()
+board.writeObjects([NSURL(fileURLWithPath: CommandLine.arguments[1])])
+exit(NSPerformService("Make a folder sticker", board) ? 0 : 1)
+S
+swiftc -o $out/click $out/click.swift
+$out/click $root/docs/hero.png; check "pictures offer to become a sticker" $?
+waitfor 10 pgrep -qx slapfold; check "and the app opens" $?
+sleep 4; save mac-1-right-click
+waitfor 10 test -s "$data/player.json"; cat "$data/player.json" 2>/dev/null; echo
+ls ~/Library/LaunchAgents | grep -q slapfold; check "stickers will start at login" $?
+
+# The moving sticker, without the window in the way
+osascript -e 'tell application id "io.github.trouthe.slapfold" to quit' 2>/dev/null || pkill -f "MacOS/slapfold$"
+sleep 2; save mac-2-moving
+pgrep -qf "slapfold --player"; check "the player carries on without the window" $?
+
+wipe $cats; waitfor 25 has $cats; check "a wiped sticker comes back by itself" $?
+wipe $cats; sleep 20; ! has $cats; check "but not when it goes twice, in case someone meant it" $?
+
+$exe undo $cats; check "undo works" $?
+[[ -z $(ls -A $cats) ]]; check "and leaves nothing behind" $?
+waitfor 20 zsh -c '! pgrep -qf "slapfold --player"'; check "the player stops by itself when nothing is left" $?
+rm -f $out/click $out/click.swift; exit $failed
