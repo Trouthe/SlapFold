@@ -278,6 +278,8 @@ struct Player {
     sheets: HashMap<String, Rc<Sheet>>,
     /// The size of the icons. Nobody says what it is, so it is found out by trying.
     n: usize,
+    /// How many searches in a row found nothing at all.
+    gone: u32,
     /// When to read the list, search for stickers, and check what is covered.
     reload: Option<Instant>,
     search: Option<Instant>,
@@ -365,6 +367,9 @@ impl Player {
             self.x.c.destroy_window(i.window)?;
         }
         self.sheets = sheets;
+        // The pictures were big, and the memory they took isn't given back by itself.
+        #[cfg(target_env = "gnu")]
+        unsafe { libc::malloc_trim(0) };
         self.search = Some(Instant::now());
         self.say(|| format!("{} moving, {} sets of frames, {n} px", self.icons.len(), self.sheets.len()));
         Ok(true)
@@ -392,12 +397,16 @@ impl Player {
                 self.say(|| format!("{} is at {},{} ({like:.3})", self.icons[i].id, at.x, at.y));
             }
         }
-        // Everything is gone at once when the icons change their size.
-        if self.icons.iter().all(|i| i.at.is_none()) {
-            self.forget()?;
-        }
         self.look = Some(Instant::now());
         self.rested = Instant::now() + (now.elapsed() * 5).max(ms(60));
+        // All of them gone, twice in a row: the icons must have changed their size.
+        self.gone = if self.icons.iter().all(|i| i.at.is_none()) { self.gone + 1 } else { 0 };
+        if self.gone == 1 {
+            self.search = Some(Instant::now() + ms(500));
+        } else if self.gone > 1 {
+            self.forget()?;
+            self.reload = Some(self.rested);
+        }
         self.say(|| format!("searched for {:?}", now.elapsed()));
         Ok(())
     }
@@ -406,7 +415,7 @@ impl Player {
         for i in self.icons.drain(..) {
             self.x.c.destroy_window(i.window)?;
         }
-        self.n = 0;
+        (self.n, self.gone, self.search) = (0, 0, None);
         Ok(())
     }
 
@@ -619,6 +628,7 @@ pub fn run() {
         icons: Vec::new(),
         sheets: HashMap::new(),
         n: 0,
+        gone: 0,
         reload: Some(now),
         search: None,
         look: None,

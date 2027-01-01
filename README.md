@@ -41,7 +41,7 @@ There are seven foils: Rainbow, Oil slick, Pearl, Gold leaf, Chrome, Sunset and 
 
 - **Mac:** works today.
 - **Windows:** works today, on Windows 10 and 11.
-- **Linux:** being built now.
+- **Linux:** works today, in the file managers of GNOME, KDE, Cinnamon, MATE and LXQt.
 
 Downloads come later, once everything is finished. Until then you can [build it yourself](#build-it-yourself).
 
@@ -51,10 +51,13 @@ Downloads come later, once everything is finished. Until then you can [build it 
 No. It adds one hidden icon file, and that's all.
 
 **Is there a faster way?**<br>
-Right-click any picture and choose **Make a folder sticker**. On Windows 11 it's under **Show more options**.
+Right-click any picture and choose **Make a folder sticker**. On Windows 11 it's under **Show more options**. On Linux it's there in Nemo and Dolphin. In other file managers, choose **Open With**, then **Slapfold**.
 
 **What if something removes my sticker?**<br>
 Some clean-up tools do that. Slapfold puts it back when you open it, and moving stickers come back within seconds. If the same one disappears again that day, it stays off, in case you meant it. You can still press **Put back**.
+
+**Do stickers move on Linux?**<br>
+On the Cinnamon and MATE desktops, when they run on X11. Other desktops leave no way to do it, so your sticker stands still there, and the window tells you so. The XFCE desktop can't show folder icons of your own at all, but its file manager can from version 4.22.
 
 **Can I go back?**<br>
 Yes. Click the small folder at the top of the window and press **Undo**. If the folder had a different icon before, that one comes back.
@@ -83,6 +86,7 @@ You need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org), plus:
 
 - **Mac:** Apple's command line tools (`xcode-select --install`)
 - **Windows:** Microsoft's [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+- **Linux:** on Ubuntu, Debian or Mint, `sudo apt install build-essential curl file libwebkit2gtk-4.1-dev xdg-utils`. Tauri has a [list for other systems](https://tauri.app/start/prerequisites/#linux).
 
 ```sh
 git clone https://github.com/Trouthe/SlapFold.git
@@ -91,7 +95,7 @@ npm install
 npm run build
 ```
 
-The last lines tell you where the result is. On a Mac, drag `Slapfold.app` into your Applications folder. On Windows, run the installer.
+The last lines tell you where the result is. On a Mac, drag `Slapfold.app` into your Applications folder. On Windows, run the installer. On Linux, install the `.deb`, or start the `.AppImage`, which runs without installing anything.
 
 <details>
 <summary><b>For developers</b></summary>
@@ -106,7 +110,7 @@ Slapfold is written in Rust with a small [Tauri](https://tauri.app) window. The 
 | `src-tauri/src/look.rs` | Draws the sticker, its outline and its shadow |
 | `src-tauri/src/foil.rs` | Draws the foil, as a loop with no visible join |
 | `src-tauri/src/update.rs` | Offers newer versions when the window opens |
-| `src-tauri/src/mac/`, `src-tauri/src/windows/` | Folder icons and the desktop player for each system |
+| `src-tauri/src/mac/`, `src-tauri/src/windows/`, `src-tauri/src/linux/` | Folder icons and the desktop player for each system |
 | `ui/` | The window |
 
 `npm test` runs the tests. The app can also be used from a terminal:

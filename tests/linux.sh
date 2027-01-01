@@ -9,15 +9,19 @@ mkdir -p "$HOME"/{Desktop,Things/{Cats,Holiday,Taxes}} "$XDG_CONFIG_HOME"
 
 check() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; failed=$((failed + 1)); fi; }
 save() { import -window root "$out/$1.png"; }
-# How many pixels on the screen have the sticker's own red.
-reds() {
+# How many pixels on the screen have the color of the sticker: red, or green for the other one.
+count() {
   import -window root /tmp/now.png
   python3 -c "
 from PIL import Image
-print(sum(1 for r, g, b in Image.open('/tmp/now.png').convert('RGB').getdata() if r > 200 and g < 60 and b < 40))"
+test = (lambda r, g, b: g > 180 and r < 40 and b < 80) if '$1' else (lambda r, g, b: r > 200 and g < 60 and b < 40)
+print(sum(test(*p) for p in Image.open('/tmp/now.png').convert('RGB').getdata()))"
 }
-# wait_for SECONDS TEST NUMBER: waits until the red pixels compare that way.
-wait_for() { for _ in $(seq $(($1 * 2))); do [ "$(reds)" "$2" "$3" ] && return 0; sleep 0.5; done; echo "      red pixels: $(reds)"; return 1; }
+# wait_for SECONDS TEST NUMBER [green]: waits until the number of such pixels compares that way.
+wait_for() { for _ in $(seq $(($1 * 2))); do [ "$(count "$4")" "$2" "$3" ] && return 0; sleep 0.5; done; echo "      pixels: $(count "$4")"; return 1; }
+python3 -c "
+from PIL import Image, ImageDraw
+im = Image.new('RGBA', (600, 600)); ImageDraw.Draw(im).ellipse((60, 60, 540, 540), fill=(0, 200, 40, 255)); im.save('/tmp/leaf.png')"
 
 Xvfb :77 -screen 0 1280x800x24 +extension GLX +extension Composite >/dev/null 2>&1 & screen=$!
 sleep 1; openbox >/dev/null 2>&1 & manager=$!; sleep 1
@@ -33,6 +37,8 @@ look_in() { # NAME DESKTOP COMMAND...
   save "$name-2-undone"
   slapfold set "$picture" "$cats" foil; wait_for 8 -gt 600; check "$name: a new one shows at once" $?
   save "$name-3-again"
+  slapfold set /tmp/leaf.png "$cats" sticker; wait_for 8 -lt 200 && wait_for 8 -gt 300 green; check "$name: another one takes its place at once" $?
+  save "$name-4-other"
   slapfold undo "$cats"
   [ -z "$(ls -A "$cats")" ] && ! gio info "$cats" | grep -q custom-icon; check "$name: undo leaves nothing behind" $?
   kill $app; wait $app 2>/dev/null; sleep 1
@@ -46,6 +52,10 @@ done
 look_in nemo X-Cinnamon nemo --no-desktop
 look_in nautilus GNOME nautilus --new-window
 look_in dolphin KDE dolphin
+look_in caja MATE caja --no-desktop
+look_in pcmanfm-qt LXQt pcmanfm-qt
+# XFCE's file manager only learned it later. An older one gets a clear answer, and nothing on the folder.
+XDG_CURRENT_DESKTOP=XFCE slapfold set "$picture" "$HOME/Things/Cats" sticker 2>&1 | grep "Thunar learned it" && [ -z "$(ls -A "$HOME/Things/Cats")" ]; check "thunar: says when it is too old" $?
 
 # ------------------------------------------------ desktops with moving stickers
 kill $manager; wait $manager 2>/dev/null
@@ -70,6 +80,7 @@ only_it() {
   [ "$n" -gt 40 ] && [ "$a" -ge "$x" ] && [ "$b" -ge "$y" ] && [ "$c" -le $((x + 100)) ] && [ "$d" -le $((y + 100)) ]
 }
 used() { awk '{print $14 + $15}' "/proc/$player/stat"; }
+cost() { awk -v t=$(($(used) - $2)) -v w="$1" '/^Pss:/{printf "      %s: %.1f%% of one core, %.0f MB\n", w, t / 5, $2 / 1024}' "/proc/$player/smaps_rollup"; }
 
 play_on() { # NAME DESKTOP
   name=$1; export XDG_CURRENT_DESKTOP=$2
@@ -81,7 +92,7 @@ play_on() { # NAME DESKTOP
   save "$name-2-moving"
 
   local x y from before; read -r x y <<<"$(place)"; from="$x,$y"
-  before=$(used); sleep 5; echo "      playing: $((($(used) - before) / 5))% of one core, $(awk '/^Pss:/{print int($2 / 1024)}' "/proc/$player/smaps_rollup") MB"
+  before=$(used); sleep 5; cost playing "$before"
   xdotool mousemove $((x + 24)) $((y + 24)) sleep 0.3 mousedown 1 sleep 0.2
   for i in $(seq 1 15); do xdotool mousemove $((x + 24 + i * 20)) $((y + 24 + i * 14)) sleep 0.03; done
   save "$name-3-dragging"; xdotool mouseup 1; sleep 0.4; save "$name-4-dropped"
@@ -97,12 +108,16 @@ play_on() { # NAME DESKTOP
   save "$name-6-covered"; kill $cover; sleep 2
   only_it; check "$name: it moves again afterwards" $?
 
+  for i in $(seq 19); do mkdir "$HOME/Desktop/More $i"; slapfold set "$picture" "$HOME/Desktop/More $i" foil 24; done
+  heard 20 "20 moving"; sleep 4; before=$(used); sleep 5; cost "playing 20" "$before"; save "$name-7-twenty"
+  for i in $(seq 19); do slapfold undo "$HOME/Desktop/More $i"; rmdir "$HOME/Desktop/More $i"; done; sleep 1
+
   slapfold >"$out/$name-app.txt" 2>&1 & local app=$!
-  sleep 6; save "$name-7-app"
+  sleep 6; save "$name-8-app"
   timeout 5 slapfold "$picture"; check "$name: a second start hands the picture to the open window" $?
-  sleep 3; save "$name-8-app-picture"; kill $app; sleep 1
+  sleep 3; save "$name-9-app-picture"; kill $app; sleep 1
   slapfold undo "$cats"; sleep 3; ! kill -0 $player 2>/dev/null; check "$name: the player leaves when nothing moves any more" $?
-  save "$name-9-undone"; cat "$(log)"
+  save "$name-10-undone"; cat "$(log)"
   kill $player 2>/dev/null
 }
 
@@ -113,6 +128,8 @@ play_on mate MATE
 kill $icons $manager; sleep 1
 
 cinnamon --replace >"$out/cinnamon.txt" 2>&1 & manager=$!; sleep 12
+# Nemo sorts the icons by itself unless it is told not to.
+mkdir -p "$XDG_CONFIG_HOME/nemo"; printf '[desktop-monitor-0]\nnemo-icon-view-auto-layout=false\n' >"$XDG_CONFIG_HOME/nemo/desktop-metadata"
 nemo-desktop >"$out/nemo-desktop.txt" 2>&1 & icons=$!; sleep 4
 play_on cinnamon X-Cinnamon
 kill $icons $manager

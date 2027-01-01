@@ -11,6 +11,7 @@ use std::fs;
 use std::io;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 const FILE: &str = ".directory";
 const IGNORE: &[u8] = b".directory";
@@ -161,13 +162,18 @@ fn can_show() -> Result<(), String> {
     Ok(())
 }
 
-/// Lets open windows know. Setting the folder's times to what they already are counts as a change.
-fn tell(folder: &Path) {
-    let same = || {
-        let (f, m) = (fs::File::open(folder)?, fs::metadata(folder)?);
-        f.set_times(fs::FileTimes::new().set_accessed(m.accessed()?).set_modified(m.modified()?))
-    };
-    let _: io::Result<()> = same();
+fn changed_at(folder: &Path) -> Option<SystemTime> {
+    fs::metadata(folder).and_then(|m| m.modified()).ok()
+}
+
+/// Lets open windows know. Setting the folder's time counts as a change, even to what it already is.
+/// Only KDE wants to see another time than `before`, and looks at whole seconds.
+fn tell(folder: &Path, before: Option<SystemTime>) {
+    let now = changed_at(folder);
+    let time = if by_file() { now.max(before.map(|t| t + Duration::from_secs(1))) } else { now };
+    if let (Some(time), Ok(f)) = (time, fs::File::open(folder)) {
+        let _ = f.set_modified(time);
+    }
     if on(&["KDE"]) {
         let list = format!("['{}']", link(folder));
         ask("gdbus", &["emit", "--session", "--object-path", "/", "--signal", "org.kde.KDirNotify.FilesChanged", &list]);
@@ -204,7 +210,7 @@ pub fn replace(folder: &Path, png: &[u8], files: &Path) -> Result<(), String> {
     if fs::read(&icon).ok().as_deref() != Some(png) {
         fs::write(&icon, png).map_err(|e| format!("The icon couldn't be saved: {e}"))?;
     }
-    let file = folder.join(FILE);
+    let (file, time) = (folder.join(FILE), changed_at(folder));
     let old = fs::read(&file).unwrap_or_default();
     fs::write(&file, with_icon(&old, Some(&written(&icon)))).map_err(|e| format!("The icon couldn't be set: {e}"))?;
     let mut noted = true;
@@ -214,7 +220,7 @@ pub fn replace(folder: &Path, png: &[u8], files: &Path) -> Result<(), String> {
     if !noted && !by_file() {
         return Err("Your desktop didn't accept the icon. It needs two small packages: glib (for “gio”) and gvfs.".into());
     }
-    tell(folder);
+    tell(folder, time);
     Ok(())
 }
 
@@ -231,6 +237,7 @@ pub fn undo(folder: &Path, before: &Before, ours: Option<&str>, git_shared: bool
 }
 
 fn take_off(folder: &Path, before: &Before, icon: &Path) -> io::Result<()> {
+    let time = changed_at(folder);
     for (i, (now, ours)) in notes(folder).iter().zip(notes_for(icon)).enumerate() {
         if now.as_deref() == Some(&ours) && !note(folder, NOTES[i], before.notes[i].as_deref()) {
             return Err(io::Error::other("gio said no"));
@@ -250,7 +257,7 @@ fn take_off(folder: &Path, before: &Before, icon: &Path) -> io::Result<()> {
             fs::write(&file, new)?;
         }
     }
-    tell(folder);
+    tell(folder, time);
     Ok(())
 }
 
