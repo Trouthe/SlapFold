@@ -55,9 +55,12 @@ waitfor 10 test -s "$data/player.json"; cat "$data/player.json" 2>/dev/null; ech
 ls ~/Library/LaunchAgents | grep -q slapfold; check "stickers will start at login" $?
 
 # The moving sticker, without the window in the way
-osascript -e 'tell application id "io.github.trouthe.slapfold" to quit' 2>/dev/null || pkill -f "MacOS/slapfold$"
+pkill -f "MacOS/slapfold$"
 sleep 2; save mac-2-moving
 pgrep -qf "slapfold --player"; check "the player carries on without the window" $?
+at=$(osascript -e 'tell application "Finder" to get desktop position of folder "Cats" of desktop')
+for n in 1 2; do screencapture -x -R $((${at%%,*} - 32)),$((${at##*, } - 32)),64,64 $out/$n.png; sips -s format bmp $out/$n.png --out $out/$n.bmp >/dev/null; sleep 0.7; done
+! cmp -s $out/1.bmp $out/2.bmp; check "and the sticker moves" $?; rm -f $out/[12].(png|bmp)
 
 # To macOS the player is Slapfold too, so it gets these requests and has to pass them on.
 windows() { pgrep -x slapfold | wc -l | tr -d ' ' }

@@ -51,7 +51,7 @@ Downloads come later, once everything is finished. Until then you can [build it 
 No. It adds one hidden icon file, and that's all.
 
 **Is there a faster way?**<br>
-Right-click any picture and choose **Make a folder sticker**. On a Mac it's under **Services** or **Quick Actions**. On Windows 11 it's under **Show more options**.
+Right-click any picture and choose **Make a folder sticker**. On Windows 11 it's under **Show more options**.
 
 **What if something removes my sticker?**<br>
 Some clean-up tools do that. Slapfold puts it back when you open it, and moving stickers come back within seconds. If the same one disappears again that day, it stays off, in case you meant it. You can still press **Put back**.
