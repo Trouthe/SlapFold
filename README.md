@@ -72,7 +72,10 @@ Stickers only move on the desktop. Everywhere else you see the same sticker, sta
 Slapfold needs to reach the folders you choose. For moving stickers it also asks Finder where your icons are, so each sticker stays on its folder. Click **Allow** when it asks. If you said no by mistake, open System Settings, then Privacy & Security, then Automation, and turn on Finder under Slapfold.
 
 **Does it send my pictures anywhere?**<br>
-No. Everything happens on your computer. There is no account and no tracking.
+No. Everything happens on your computer. There is no account and no tracking. When you open Slapfold it asks GitHub whether there is a new version, and it sends nothing else.
+
+**How do I get new versions?**<br>
+Slapfold tells you when you open it. Click **Update** and it does the rest. Your stickers stay where they are.
 
 ## Build it yourself
 
@@ -102,6 +105,7 @@ Slapfold is written in Rust with a small [Tauri](https://tauri.app) window. The 
 | `src-tauri/src/art.rs` | Finds the artwork in a picture |
 | `src-tauri/src/look.rs` | Draws the sticker, its outline and its shadow |
 | `src-tauri/src/foil.rs` | Draws the foil, as a loop with no visible join |
+| `src-tauri/src/update.rs` | Offers newer versions when the window opens |
 | `src-tauri/src/mac/`, `src-tauri/src/windows/` | Folder icons and the desktop player for each system |
 | `ui/` | The window |
 

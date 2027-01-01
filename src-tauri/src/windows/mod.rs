@@ -74,6 +74,20 @@ pub fn open_permission() -> Result<()> {
 /// so there is nothing to listen for.
 pub fn on_right_click(_: impl Fn(Vec<PathBuf>) + Send + Sync + 'static) {}
 
+pub fn open_page(url: &str) -> Result<()> {
+    Command::new("explorer.exe").arg(url).spawn().map(|_| ())
+}
+
+/// The installer always puts the app in the same place, so a copy kept elsewhere can't replace itself.
+pub fn can_update() -> bool {
+    settled()
+}
+
+/// The installer does this.
+pub fn reopen() -> Result<()> {
+    Ok(())
+}
+
 /// A windowed program has no terminal of its own, so what it prints needs the one it was started from.
 pub fn use_terminal() {
     let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };

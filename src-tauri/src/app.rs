@@ -6,7 +6,7 @@
 use crate::look::{Look, FULL};
 use crate::store::{self, Store};
 use crate::studio::{Opened, Studio};
-use crate::{folder, login, player, system};
+use crate::{folder, login, player, system, update};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -255,8 +255,10 @@ pub fn run(dropped: Vec<PathBuf>) {
     }));
     app
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Mutex::new(Studio::default()))
         .manage(Waiting(Mutex::new(dropped)))
+        .manage(update::Newer::default())
         .invoke_handler(tauri::generate_handler![
             sort_out,
             waiting,
@@ -275,7 +277,9 @@ pub fn run(dropped: Vec<PathBuf>) {
             put_back,
             at_login,
             show_folder,
-            open_permission
+            open_permission,
+            update::newer,
+            update::update
         ])
         .setup(|app| {
             // Carry on with folders that were moving before, for example after an update.

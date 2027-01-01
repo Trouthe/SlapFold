@@ -345,3 +345,30 @@ $("#login").onchange = attempt(async (e) => {
 $("#allow").onclick = attempt(() => invoke("open_permission"));
 addEventListener("focus", list);
 list();
+
+// ---------------------------------------------------------------- newer versions
+
+// Asked once, when the window opens. No connection and no news look the same: nothing shows up.
+const news = $("#news"), newsText = $("#news-text"), update = $("#update");
+const announce = (text, go) => {
+  news.classList.remove("busy");
+  news.style.removeProperty("--done");
+  newsText.textContent = text;
+  update.textContent = go;
+  news.hidden = false;
+};
+invoke("newer").then((n) => n && announce(`Slapfold ${n.version} is ready.`, n.here ? "Update" : "Download"), () => {});
+$("#later").onclick = () => (news.hidden = true);
+update.onclick = async () => {
+  // "Download" only opens a page, so there is nothing to wait for.
+  const here = update.textContent !== "Download";
+  if (here) {
+    news.classList.add("busy");
+    newsText.textContent = "Downloading the new version…";
+  }
+  await invoke("update").catch((e) => announce(String(e), here ? "Try again" : "Download"));
+};
+listen("update", ({ payload }) => {
+  news.style.setProperty("--done", `${payload}%`);
+  newsText.textContent = payload < 100 ? `Downloading the new version… ${payload}%` : "Putting it in place. Slapfold opens again in a moment.";
+});

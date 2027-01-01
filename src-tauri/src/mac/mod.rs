@@ -76,10 +76,31 @@ pub fn on_right_click(f: impl Fn(Vec<PathBuf>) + Send + Sync + 'static) {
     std::mem::forget(menu);
 }
 
+pub fn open_page(url: &str) -> std::io::Result<()> {
+    Command::new("/usr/bin/open").arg(url).spawn().map(|_| ())
+}
+
 /// The app as people see it, rather than the program inside it.
 fn bundle() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(Path::to_path_buf)
+}
+
+/// False when the app was opened straight from a download. macOS then runs it from a place nobody
+/// can write to, and so does a disk image.
+pub fn can_update() -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Some(path) = bundle().and_then(|p| std::ffi::CString::new(p.as_os_str().as_bytes()).ok()) else { return false };
+    let mut disk: libc::statfs = unsafe { std::mem::zeroed() };
+    unsafe { libc::statfs(path.as_ptr(), &mut disk) == 0 && disk.f_flags & libc::MNT_RDONLY as u32 == 0 }
+}
+
+/// Opens the app that is in place now. Finder's way of opening it matters: a copy started by the
+/// old version would ask for permission in the old version's name.
+pub fn reopen() -> std::io::Result<()> {
+    let app = bundle().ok_or(std::io::ErrorKind::NotFound)?;
+    let opened = Command::new("/usr/bin/open").arg("-n").arg(app).status()?;
+    opened.success().then_some(()).ok_or(std::io::ErrorKind::Other.into())
 }
 
 /// Terminals already see what the app prints.

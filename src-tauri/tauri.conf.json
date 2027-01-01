@@ -25,6 +25,13 @@
       "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; connect-src ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEEyNUQ3QzNFRjE1OUUyRjYKUldUMjRsbnhQbnhkb3M5RGlwbHhmS2VhdzRmVXQrQy9aUGdCRy9Pc2tyVzlXRTY1cFZTRlE3YzMK",
+      "endpoints": ["https://github.com/Trouthe/SlapFold/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["app"],

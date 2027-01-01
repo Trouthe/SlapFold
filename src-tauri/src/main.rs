@@ -12,6 +12,7 @@ mod login;
 mod look;
 mod store;
 mod studio;
+mod update;
 #[cfg(target_os = "macos")]
 #[path = "mac/mod.rs"]
 mod system;
