@@ -1,30 +1,42 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[cfg(not(target_os = "macos"))]
-compile_error!("Slapfold only runs on Mac so far. Windows and Linux are next.");
+#[cfg(not(any(target_os = "macos", windows)))]
+compile_error!("Slapfold runs on Mac and Windows so far. Linux is next.");
 
 mod app;
 mod art;
 mod foil;
-mod folder;
+mod git;
 mod grid;
 mod login;
 mod look;
-mod player;
 mod store;
 mod studio;
+#[cfg(target_os = "macos")]
+#[path = "mac/mod.rs"]
+mod system;
+#[cfg(windows)]
+#[path = "windows/mod.rs"]
+mod system;
+
+use system::{folder, player};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--player") => player::run(),
+        // The installer uses this, because Windows can't replace a program that is running.
+        #[cfg(windows)]
+        Some("--stop") => player::stop(),
         Some("make" | "set" | "undo" | "list") => {
+            system::use_terminal();
             if let Err(e) = command(&args) {
                 eprintln!("{e}");
                 std::process::exit(1);
             }
         }
-        _ => app::run(),
+        // Anything else is a picture or folder that was dropped on the app.
+        _ => app::run(args.iter().map(Into::into).collect()),
     }
 }
 
@@ -61,7 +73,7 @@ fn command(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "undo" => {
-            let folder = std::path::Path::new(need(1, "a folder")?).canonicalize().map_err(|e| e.to_string())?;
+            let folder = system::real(need(1, "a folder")?.as_ref()).ok_or("This folder can't be found.")?;
             let mut store = store::Store::open()?;
             let id = store.list.folders.iter().find(|e| e.path == folder).map(|e| e.id.clone());
             store.undo(&id.ok_or("Slapfold hasn't changed this folder.")?)?;

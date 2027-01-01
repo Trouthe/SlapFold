@@ -3,6 +3,7 @@
 //! A custom icon is a hidden file called `Icon` plus a carriage return, and one flag on the folder.
 //! Never ask Finder to `update` a folder through AppleScript afterwards: it wipes the icon.
 
+use crate::git;
 use objc2::rc::autoreleasepool;
 use objc2::AllocAnyThread;
 use objc2_app_kit::{NSImage, NSWorkspace, NSWorkspaceIconCreationOptions};
@@ -93,14 +94,15 @@ fn put(folder: &Path, png: Option<&[u8]>) -> bool {
 }
 
 /// Keeps a copy of any icon that is already there, then sets the new one.
-pub fn set(folder: &Path, png: &[u8], keep: &Path) -> Result<Before, String> {
+pub fn set(folder: &Path, png: &[u8], files: &Path) -> Result<Before, String> {
     check(folder)?;
+    let keep = files.join("before");
     let mut before = Before::default();
     if has_icon(folder) {
-        fs::copy(folder.join(FILE), keep).map_err(|e| format!("The old icon couldn't be saved first: {e}"))?;
-        before.icon = Some(keep.into());
+        fs::copy(folder.join(FILE), &keep).map_err(|e| format!("The old icon couldn't be saved first: {e}"))?;
+        before.icon = Some(keep);
     }
-    if let Err(e) = replace(folder, png) {
+    if let Err(e) = replace(folder, png, files) {
         // Leave the folder the way it was, not with half an icon.
         put(folder, None);
         if let Some(old) = &before.icon {
@@ -108,11 +110,12 @@ pub fn set(folder: &Path, png: &[u8], keep: &Path) -> Result<Before, String> {
         }
         return Err(e);
     }
-    before.git = skip_in_git(folder);
+    before.git = git::skip(folder, IGNORE);
     Ok(before)
 }
 
-pub fn replace(folder: &Path, png: &[u8]) -> Result<(), String> {
+/// `_files` is where other systems keep the picture. Here it lives inside the folder itself.
+pub fn replace(folder: &Path, png: &[u8], _files: &Path) -> Result<(), String> {
     check(folder)?;
     if put(folder, Some(png)) && has_icon(folder) {
         Ok(())
@@ -136,7 +139,7 @@ pub fn undo(folder: &Path, before: &Before, ours: Option<&str>, git_shared: bool
         }
     }
     if let Some(file) = before.git.as_ref().filter(|_| !git_shared) {
-        stop_skipping(file);
+        git::stop_skipping(file, IGNORE);
     }
     Ok(())
 }
@@ -153,40 +156,6 @@ fn bring_back(folder: &Path, old: &Path) -> std::io::Result<()> {
     #[allow(deprecated)]
     NSWorkspace::sharedWorkspace().noteFileSystemChanged_(&text(folder));
     Ok(())
-}
-
-/// Finds the private ignore file of the Git project a folder is in, if there is one.
-fn git_file(folder: &Path) -> Option<PathBuf> {
-    let dot = folder.ancestors().map(|p| p.join(".git")).find(|p| p.exists())?;
-    if dot.is_dir() {
-        return dot.join("HEAD").exists().then(|| dot.join("info/exclude"));
-    }
-    let link = fs::read_to_string(&dot).ok()?;
-    let real = dot.parent()?.join(link.strip_prefix("gitdir:")?.trim());
-    let shared = fs::read_to_string(real.join("commondir")).map(|c| real.join(c.trim())).unwrap_or(real);
-    Some(shared.join("info/exclude"))
-}
-
-fn skip_in_git(folder: &Path) -> Option<PathBuf> {
-    let file = git_file(folder)?;
-    let mut b = fs::read(&file).unwrap_or_default();
-    if b.split(|c| *c == b'\n').any(|l| l == IGNORE) {
-        return None;
-    }
-    if !b.is_empty() && !b.ends_with(b"\n") {
-        b.push(b'\n');
-    }
-    b.extend_from_slice(IGNORE);
-    b.push(b'\n');
-    fs::create_dir_all(file.parent()?).ok()?;
-    fs::write(&file, b).ok()?;
-    Some(file)
-}
-
-fn stop_skipping(file: &Path) {
-    let Ok(b) = fs::read(file) else { return };
-    let keep: Vec<&[u8]> = b.split_inclusive(|c| *c == b'\n').filter(|l| l.strip_suffix(b"\n").unwrap_or(l) != IGNORE).collect();
-    let _ = fs::write(file, keep.concat());
 }
 
 #[cfg(test)]
@@ -211,7 +180,7 @@ mod tests {
     fn undo_leaves_no_trace() {
         let d = temp("plain");
         let f = d.join("My “földer” 📁");
-        let before = set(&f, &png(200), &d.join("old")).unwrap();
+        let before = set(&f, &png(200), &d).unwrap();
         assert!(has_icon(&f) && before.icon.is_none());
         undo(&f, &before, stamp(&f).as_deref(), false).unwrap();
         assert!(!has_icon(&f));
@@ -227,7 +196,7 @@ mod tests {
         assert!(put(&f, Some(&png(10))));
         let fork = |f: &Path| fs::read(f.join(FILE).join("..namedfork/rsrc")).unwrap();
         let first = fork(&f);
-        let before = set(&f, &png(200), &d.join("old")).unwrap();
+        let before = set(&f, &png(200), &d).unwrap();
         assert_ne!(fork(&f), first);
         undo(&f, &before, stamp(&f).as_deref(), false).unwrap();
         assert!(has_icon(&f));
@@ -239,7 +208,7 @@ mod tests {
     fn undo_leaves_someone_elses_icon_alone() {
         let d = temp("theirs");
         let f = d.join("My “földer” 📁");
-        let before = set(&f, &png(200), &d.join("old")).unwrap();
+        let before = set(&f, &png(200), &d).unwrap();
         let ours = stamp(&f);
         put(&f, None);
         std::thread::sleep(std::time::Duration::from_millis(20));
@@ -257,7 +226,7 @@ mod tests {
         git(&["init", "-q"]);
         let file = f.join(".git/info/exclude");
         let first = fs::read(&file).unwrap_or_default();
-        let before = set(&f, &png(200), &d.join("old")).unwrap();
+        let before = set(&f, &png(200), &d).unwrap();
         assert_eq!(git(&["status", "--porcelain"]), "");
         undo(&f, &before, stamp(&f).as_deref(), false).unwrap();
         assert_eq!(fs::read(&file).unwrap_or_default(), first);
@@ -268,12 +237,12 @@ mod tests {
     fn a_failed_icon_leaves_the_folder_as_it_was() {
         let d = temp("failed");
         let f = d.join("My “földer” 📁");
-        assert!(set(&f, b"not a picture", &d.join("old")).is_err());
+        assert!(set(&f, b"not a picture", &d).is_err());
         assert_eq!(fs::read_dir(&f).unwrap().count(), 0);
         assert!(put(&f, Some(&png(10))));
         let fork = || fs::read(f.join(FILE).join("..namedfork/rsrc")).unwrap();
         let first = fork();
-        assert!(set(&f, b"not a picture", &d.join("old")).is_err());
+        assert!(set(&f, b"not a picture", &d).is_err());
         assert!(has_icon(&f));
         assert_eq!(fork(), first);
         fs::remove_dir_all(d).unwrap();

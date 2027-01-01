@@ -6,22 +6,21 @@
 use crate::look::{Look, FULL};
 use crate::store::{self, Store};
 use crate::studio::{Opened, Studio};
-use crate::{folder, login, player};
+use crate::{folder, login, player, system};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 type Desk<'a> = State<'a, Mutex<Studio>>;
 type Said<T> = Result<T, String>;
 
-/// Things dropped on the Dock icon, held until the window asks for them.
-#[derive(Default)]
+/// Things dropped on the app's icon, held until the window asks for them.
 struct Waiting(Mutex<Vec<PathBuf>>);
 
-/// Pictures the window turns into PNG first, because macOS already knows how to read them.
+/// Pictures the window turns into PNG first, because its browser engine already knows how to read them.
 const BY_WINDOW: [&str; 4] = ["svg", "heic", "heif", "avif"];
 const PICTURES: [&str; 13] = ["png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "svg", "heic", "heif", "avif", "jfif"];
 
@@ -122,6 +121,8 @@ fn save_png(app: AppHandle, look: Look, studio: Desk) -> Said<Option<String>> {
 #[derive(Serialize)]
 struct Outcome {
     done: Vec<String>,
+    /// How many of them will move.
+    moving: usize,
     failed: Vec<(String, String)>,
 }
 
@@ -131,10 +132,13 @@ fn put(folders: Vec<PathBuf>, look: Look, fps: Option<u32>, studio: Desk) -> Sai
     let mut studio = studio.lock().unwrap();
     let icon = studio.paint(&look, FULL, 0.0)?;
     let mut store = Store::open()?;
-    let mut out = Outcome { done: Vec::new(), failed: Vec::new() };
+    let mut out = Outcome { done: Vec::new(), moving: 0, failed: Vec::new() };
     for f in &folders {
         match store.put(f, &icon, &look, studio.shape(), fps) {
-            Ok(()) => out.done.push(name(f)),
+            Ok(()) => {
+                out.done.push(name(f));
+                out.moving += store.list.folders[0].moves() as usize;
+            }
             Err(e) => out.failed.push((name(f), e)),
         }
     }
@@ -175,11 +179,10 @@ struct Folders {
 #[tauri::command(async)]
 fn folders() -> Said<Folders> {
     let s = Store::open()?;
-    let home = std::env::var("HOME").unwrap_or_default();
     let row = |e: &store::Entry| Row {
         id: e.id.clone(),
         name: name(&e.path),
-        place: e.path.parent().map(|p| p.to_string_lossy().replacen(&home, "~", 1)).unwrap_or_default(),
+        place: e.path.parent().map(system::place).unwrap_or_default(),
         fps: e.fps.filter(|_| e.moves()),
         state: if !e.path.is_dir() {
             "gone"
@@ -191,7 +194,7 @@ fn folders() -> Said<Folders> {
     };
     let blocked = s.list.folders.iter().any(|e| e.moves())
         && std::fs::read_to_string(s.dir.join("player.json")).is_ok_and(|t| t.contains("-1743"));
-    Ok(Folders { rows: s.list.folders.iter().map(row).collect(), at_login: s.list.at_login, settled: login::settled(), blocked })
+    Ok(Folders { rows: s.list.folders.iter().map(row).collect(), at_login: s.list.at_login, settled: system::settled(), blocked })
 }
 
 #[tauri::command(async)]
@@ -231,21 +234,20 @@ fn at_login(on: bool) -> Said<()> {
 fn show_folder(id: String) -> Said<()> {
     let s = Store::open()?;
     let e = s.list.folders.iter().find(|e| e.id == id).ok_or("Not on the list.")?;
-    std::process::Command::new("/usr/bin/open").arg("-R").arg(&e.path).spawn().map(|_| ()).map_err(|e| e.to_string())
+    system::show(&e.path).map_err(|e| e.to_string())
 }
 
-/// Opens the page that lists Slapfold once macOS has asked about it.
 #[tauri::command(async)]
 fn open_permission() -> Said<()> {
-    let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation";
-    std::process::Command::new("/usr/bin/open").arg(page).spawn().map(|_| ()).map_err(|e| e.to_string())
+    system::open_permission().map_err(|e| e.to_string())
 }
 
-pub fn run() {
+pub fn run(dropped: Vec<PathBuf>) {
+    let dropped = dropped.into_iter().filter(|p| p.exists()).collect();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Mutex::new(Studio::default()))
-        .manage(Waiting::default())
+        .manage(Waiting(Mutex::new(dropped)))
         .invoke_handler(tauri::generate_handler![
             sort_out,
             waiting,
@@ -279,8 +281,11 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("Slapfold couldn't open its window")
-        .run(|app, event| {
-            if let RunEvent::Opened { urls } = event {
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                use tauri::Emitter;
+                let app = _app;
                 let paths = urls.iter().filter_map(|u| u.to_file_path().ok());
                 app.state::<Waiting>().0.lock().unwrap().extend(paths);
                 let _ = app.emit("waiting", ());

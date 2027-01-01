@@ -2,6 +2,7 @@
 
 use crate::folder::{self, Before};
 use crate::look::{Kind, Look, Shape};
+use crate::system;
 use image::{ImageFormat, RgbaImage};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -25,12 +26,8 @@ pub struct Entry {
 impl Entry {
     /// Stickers only move on the desktop. Anywhere else the same foil stands still.
     pub fn moves(&self) -> bool {
-        self.fps.is_some() && self.path.parent().is_some_and(|p| Some(p) == desktop().as_deref())
+        self.fps.is_some() && self.path.parent().is_some_and(|p| Some(p) == system::desktop().as_deref())
     }
-}
-
-fn desktop() -> Option<PathBuf> {
-    PathBuf::from(std::env::var_os("HOME")?).join("Desktop").canonicalize().ok()
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -57,7 +54,7 @@ pub fn dir() -> PathBuf {
     if let Some(d) = std::env::var_os("SLAPFOLD_DATA") {
         return d.into();
     }
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Library/Application Support/Slapfold")
+    system::data()
 }
 
 pub fn png(im: &RgbaImage) -> Vec<u8> {
@@ -94,7 +91,7 @@ impl Store {
 
     /// Puts an icon on a folder and remembers how to undo it.
     pub fn put(&mut self, path: &Path, icon: &RgbaImage, look: &Look, shape: Option<&Shape>, fps: Option<u32>) -> Result<(), String> {
-        let path = path.canonicalize().map_err(|_| "This folder can't be found.")?;
+        let path = system::real(path).ok_or("This folder can't be found.")?;
         folder::check(&path)?;
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
         let id = format!("{:x}", now.as_nanos());
@@ -116,7 +113,7 @@ impl Store {
         let still_ours = ours.is_some_and(|i| folder::stamp(&path).is_none() || folder::stamp(&path) == self.list.folders[i].stamp);
         let before = if let Some(i) = ours.filter(|_| still_ours) {
             let mut b = self.list.folders[i].before.clone();
-            folder::replace(&path, &bytes)?;
+            folder::replace(&path, &bytes, &files)?;
             if let Some(old) = &b.icon {
                 let to = files.join("before");
                 fs::copy(old, &to).map_err(fail)?;
@@ -124,7 +121,7 @@ impl Store {
             }
             b
         } else {
-            let mut b = folder::set(&path, &bytes, &files.join("before"))?;
+            let mut b = folder::set(&path, &bytes, &files)?;
             if let Some(i) = ours {
                 b.git = b.git.or(self.list.folders[i].before.git.clone());
             }
@@ -162,7 +159,7 @@ impl Store {
         let files = self.files(id);
         let e = self.list.folders.iter_mut().find(|e| e.id == id).ok_or("This folder isn't on the list.")?;
         let bytes = fs::read(files.join("icon.png")).map_err(|_| "The saved icon is missing.")?;
-        folder::replace(&e.path, &bytes)?;
+        folder::replace(&e.path, &bytes, &files)?;
         e.stamp = folder::stamp(&e.path);
         self.save()
     }
