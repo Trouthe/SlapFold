@@ -389,7 +389,7 @@ impl Player {
     /// Matches the windows to the saved list. Folders that haven't changed carry on undisturbed.
     fn reload(&'static self) {
         let Ok(s) = Store::open() else { return };
-        let want: Vec<&Entry> = s.list.folders.iter().filter(|e| e.moves()).collect();
+        let want: Vec<&Entry> = s.list.folders.iter().filter(|e| e.moves() && !e.off()).collect();
         if want.is_empty() {
             std::process::exit(0);
         }
@@ -460,6 +460,10 @@ impl Player {
             return later(1.0, || self.refresh());
         }
         Store::mend(|e| e.moves());
+        let stopped = |s: Store| s.list.folders.iter().any(|e| e.off() && self.icons.borrow().iter().any(|i| i.id == e.id));
+        if Store::open().is_ok_and(stopped) {
+            return self.reload();
+        }
         let size = self.desk.borrow().size;
         if self.look(true) {
             if self.desk.borrow().size != size {
@@ -724,7 +728,7 @@ pub fn run() {
             return p.reload();
         }
         // Nothing left to move, so there is no reason to keep asking.
-        if Store::open().is_ok_and(|s| !s.list.folders.iter().any(|e| e.moves())) {
+        if Store::open().is_ok_and(|s| !s.list.folders.iter().any(|e| e.moves() && !e.off())) {
             std::process::exit(0);
         }
         later(3.0, move || start(p))

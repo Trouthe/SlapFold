@@ -78,6 +78,11 @@ pkill -f "MacOS/slapfold$"; sleep 1
 
 wipe $cats; waitfor 25 has $cats; check "a wiped sticker comes back by itself" $?
 wipe $cats; sleep 20; ! has $cats; check "but not when it goes twice, in case someone meant it" $?
+waitfor 5 zsh -c '! pgrep -qf "slapfold --player"'; check "and then nothing moves on that folder either" $?
+$exe set $root/src-tauri/icons/icon.png $cats foil 24
+# The app would start the player now.
+$exe --player >/dev/null 2>&1 & sleep 3
+has $cats && pgrep -qf "slapfold --player"; check "until someone puts it on again" $?
 
 $exe undo $cats; check "undo works" $?
 [[ -z $(ls -A $cats) ]]; check "and leaves nothing behind" $?

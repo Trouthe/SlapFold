@@ -118,6 +118,8 @@ Write-Host "app: $([math]::Round((Get-Item $app).Length / 1MB, 1)) MB"
 
 $desktop = [Environment]::GetFolderPath("Desktop")
 $picture = "$root/src-tauri/icons/icon.png"
+# The shortcut looks just like the stickers, and Explorer may sort the icons again at any time.
+Remove-Item (Join-Path $desktop "Slapfold.lnk") -ErrorAction SilentlyContinue
 $folders = "Cats", "Holiday", "Taxes" | ForEach-Object { (New-Item -ItemType Directory -Force (Join-Path $desktop $_)).FullName }
 Start-Sleep 1
 $log = Join-Path $out "player.txt"
@@ -192,6 +194,9 @@ if ($here) {
   Check "a wiped sticker comes back by itself" (Wait-For 25 { Test-Path $ini })
   Remove-Item -Force $ini; Start-Sleep 17
   Check "but not when it goes twice, in case someone meant it" (-not (Test-Path $ini))
+  Check "and then nothing moves on that folder either" ([Desk]::Stickers().Count -eq 2)
+  Start-Process $app -ArgumentList "set", "`"$picture`"", "`"$($folders[0])`"", "foil", "24" -Wait -WindowStyle Hidden
+  Check "until someone puts it on again" (Wait-For 10 { [Desk]::Stickers().Count -eq 3 })
 
   # Win+D
   [Desk]::Move(5, 5)
@@ -211,9 +216,10 @@ Start-Process $app "--stop" -Wait
 Check "the player stops when asked" ($player.WaitForExit(3000))
 
 # Opening the app starts the player again, now and after every restart
-$window = Start-Process $app "`"$picture`"" -PassThru
+$window = Start-Process $app "`"$picture`"" -PassThru; $asked = Get-Date
 # Its window covers some of them, and those wait until they can be seen.
 Check "opening the app starts the stickers" (Wait-For 20 { [Desk]::Stickers().Count -ge 1 })
+Write-Host "  after $([math]::Round(((Get-Date) - $asked).TotalSeconds, 1)) s"
 Start-Sleep 5; $window.Refresh()
 Save "9-app"
 Check "the app fits on a small screen" ([Desk]::Fits($window.MainWindowHandle, [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea))

@@ -540,7 +540,7 @@ impl Player {
     fn read_list(&mut self) {
         self.reload = None;
         let Ok(s) = Store::open() else { return };
-        let want: Vec<&Entry> = s.list.folders.iter().filter(|e| e.moves()).collect();
+        let want: Vec<&Entry> = s.list.folders.iter().filter(|e| e.moves() && !e.off()).collect();
         if want.is_empty() {
             return QUIT.store(true, Relaxed);
         }
@@ -589,6 +589,10 @@ impl Player {
     fn ask_places(&mut self) {
         self.refresh = Instant::now() + ms(15000);
         Store::mend(|e| e.moves());
+        let stopped = |s: Store| s.list.folders.iter().any(|e| e.off() && self.icons.iter().any(|i| i.id == e.id));
+        if Store::open().is_ok_and(stopped) {
+            return self.read_list();
+        }
         let Some(desk) = &self.desk else { return };
         if !desk.alive() || desk.size() != Some(self.size.0) {
             return self.read_list();

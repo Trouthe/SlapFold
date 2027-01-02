@@ -32,6 +32,22 @@ impl Entry {
     pub fn moves(&self) -> bool {
         self.fps.is_some() && self.path.parent().is_some_and(|p| Some(p) == system::desktop().as_deref())
     }
+
+    /// Something took the sticker off its folder.
+    fn lost(&self) -> bool {
+        self.path.is_dir() && !folder::has_icon(&self.path)
+    }
+
+    /// Not put back by itself within the last day.
+    fn calm(&self) -> bool {
+        const DAY: u64 = 24 * 60 * 60;
+        self.mended.is_none_or(|t| now().as_secs().abs_diff(t) > DAY)
+    }
+
+    /// Gone again so soon that someone may have meant it. The folder stays plain, so nothing moves on it either.
+    pub fn off(&self) -> bool {
+        self.lost() && !self.calm()
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -114,10 +130,7 @@ impl Store {
     /// Stickers that something removed, such as a clean-up tool. One that goes twice within a day may
     /// well be unwanted, so it isn't counted again until someone asks for it.
     fn wiped(&self, which: impl Fn(&Entry) -> bool) -> Vec<String> {
-        const DAY: u64 = 24 * 60 * 60;
-        let calm = |e: &Entry| e.mended.is_none_or(|t| now().as_secs().abs_diff(t) > DAY);
-        let lost = |e: &&Entry| which(e) && calm(e) && e.path.is_dir() && !folder::has_icon(&e.path);
-        self.list.folders.iter().filter(lost).map(|e| e.id.clone()).collect()
+        self.list.folders.iter().filter(|e| which(e) && e.lost() && e.calm()).map(|e| e.id.clone()).collect()
     }
 
     fn put_wiped_back(&mut self, which: impl Fn(&Entry) -> bool) -> usize {
@@ -271,8 +284,10 @@ mod tests {
         assert_eq!(s.put_wiped_back(|_| true), 1);
         assert!(folder::has_icon(&path));
         // Gone again so soon: someone may have meant it.
+        assert!(!s.list.folders[0].off());
         wipe();
         assert_eq!(s.put_wiped_back(|_| true), 0);
+        assert!(s.list.folders[0].off());
         assert!(!folder::has_icon(&path));
         // Asking for it starts afresh, and so does waiting for a day.
         s.again(&s.list.folders[0].id.clone()).unwrap();
