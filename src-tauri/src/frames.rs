@@ -92,6 +92,7 @@ pub fn solid(still: &[u8], n: usize) -> Vec<(usize, usize, [u8; 3])> {
 }
 
 /// Close enough to be the same picture.
+#[cfg(windows)]
 pub const SAME: f32 = 14.0;
 
 #[cfg(test)]

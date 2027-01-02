@@ -78,7 +78,7 @@ Slapfold needs to reach the folders you choose. For moving stickers it also asks
 No. Everything happens on your computer. There is no account and no tracking. When you open Slapfold it asks GitHub whether there is a new version, and it sends nothing else.
 
 **How do I get new versions?**<br>
-Slapfold tells you when you open it. Click **Update** and it does the rest. Your stickers stay where they are.
+Slapfold tells you when you open it. Click **Update** and it does the rest. Your stickers stay where they are. If you use the `.deb` on Linux, the button takes you to the download instead.
 
 ## Build it yourself
 
@@ -86,7 +86,7 @@ You need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org), plus:
 
 - **Mac:** Apple's command line tools (`xcode-select --install`)
 - **Windows:** Microsoft's [C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-- **Linux:** on Ubuntu, Debian or Mint, `sudo apt install build-essential curl file libwebkit2gtk-4.1-dev xdg-utils`. Tauri has a [list for other systems](https://tauri.app/start/prerequisites/#linux).
+- **Linux:** on Ubuntu, Debian or Mint, `sudo apt install build-essential curl file libwebkit2gtk-4.1-dev libssl-dev xdg-utils`. Tauri has a [list for other systems](https://tauri.app/start/prerequisites/#linux).
 
 ```sh
 git clone https://github.com/Trouthe/SlapFold.git

@@ -315,7 +315,7 @@ impl Player {
     /// Matches the windows to the saved list. Returns false once nothing moves any more.
     fn read_list(&mut self) -> Res<bool> {
         let Ok(s) = Store::open() else { return Ok(true) };
-        let want: Vec<&Entry> = s.list.folders.iter().filter(|e| e.moves()).collect();
+        let want: Vec<&Entry> = s.list.folders.iter().filter(|e| e.moves() && !e.off()).collect();
         if want.is_empty() {
             return Ok(false);
         }

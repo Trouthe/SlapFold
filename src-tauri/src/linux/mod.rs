@@ -88,6 +88,23 @@ pub fn open_permission() -> Result<()> {
     Ok(())
 }
 
+pub fn open_page(url: &str) -> Result<()> {
+    ask("xdg-open", &[url]).map(|_| ()).ok_or(std::io::ErrorKind::NotFound.into())
+}
+
+/// An AppImage is one file that can be swapped for a newer one. A package belongs to the system.
+pub fn can_update() -> bool {
+    let mine = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes()).is_ok_and(|p| unsafe { libc::access(p.as_ptr(), libc::W_OK) } == 0);
+    std::env::var_os("APPIMAGE").map(PathBuf::from).is_some_and(|p| mine(&p) && p.parent().is_some_and(mine))
+}
+
+/// Opens the version that is in place now.
+pub fn reopen() -> Result<()> {
+    // Otherwise it would find this window, hand over to it and leave.
+    let _ = std::fs::remove_file(door());
+    start(&[])
+}
+
 fn door() -> PathBuf {
     crate::store::dir().join("window.sock")
 }
@@ -145,9 +162,13 @@ pub fn start_at_login(on: bool) -> Result<()> {
 
 /// Starts the player on its own, so it carries on when the window closes.
 pub fn start_player() -> Result<()> {
+    start(&["--player"])
+}
+
+fn start(args: &[&str]) -> Result<()> {
     use std::os::unix::process::CommandExt;
     let mut c = Command::new(program()?);
-    c.arg("--player").process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c.args(args).process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     c.spawn().map(|_| ())
 }
 

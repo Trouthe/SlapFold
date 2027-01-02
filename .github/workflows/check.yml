@@ -19,14 +19,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel, windows-latest]
+        os: [macos-latest, macos-15-intel, windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy libwebkit2gtk-4.1-dev libssl-dev gvfs libglib2.0-bin
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      # On Linux, the desktop keeps its notes about folders in a session of its own.
+      - run: ${{ runner.os == 'Linux' && 'dbus-run-session --' || '' }} cargo test --manifest-path src-tauri/Cargo.toml
 
   build:
     uses: ./.github/workflows/build.yml
@@ -82,12 +85,33 @@ jobs:
           path: out/
           if-no-files-found: ignore
 
+  # Installs the package on a newer Linux than it was built on, and looks at real desktops.
+  linux:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Slapfold for Linux
+          path: packages
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ./packages/deb/*.deb nemo nautilus dolphin breeze-icon-theme xvfb openbox xdotool x11-utils imagemagick python3-pil gvfs-daemons dbus-x11 dconf-service dconf-gsettings-backend kactivitymanagerd plasma-desktop plasma-workspace kwin-x11 pcmanfm-qt thunar marco caja mate-desktop-common mate-settings-daemon-common cinnamon libgl1-mesa-dri xterm gsettings-desktop-schemas
+      - name: Try it on the desktop
+        timeout-minutes: 8
+        run: dbus-run-session -- tests/linux.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-desktop-test
+          path: out/
+          if-no-files-found: ignore
+
   # Lets an old version replace itself with a newer one that is served from the same machine.
   update:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest, windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     env:
       # Two builds are needed here, and how fast they run doesn't matter.
@@ -98,6 +122,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy libwebkit2gtk-4.1-dev libssl-dev xdg-utils xvfb openbox xdotool x11-utils imagemagick dbus-x11 gvfs libglib2.0-bin
       - run: npm ci
       - name: Build an old and a new version
         shell: bash
@@ -111,6 +137,10 @@ jobs:
         shell: powershell
         timeout-minutes: 6
         run: tests/update/windows.ps1
+      - name: Update on Linux
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        run: dbus-run-session -- tests/update/linux.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

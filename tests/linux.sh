@@ -138,7 +138,14 @@ play_on() { # NAME DESKTOP
   slapfold >"$out/$name-app.txt" 2>&1 & local app=$!
   sleep 6; save "$name-8-app"
   timeout 5 slapfold "$picture"; check "$name: a second start hands the picture to the open window" $?
-  sleep 3; save "$name-9-app-picture"; kill $app; sleep 1
+  sleep 3; save "$name-9-app-picture"
+  # "Put on a folder", at the bottom right, asks which one.
+  local w left top wide high; w=$(xdotool search --onlyvisible --name '^Slapfold$' | tail -1)
+  read -r left top wide high <<<"$(xwininfo -id "$w" | awk '/Absolute upper-left|Width:|Height:/ {printf "%s ", $NF}')"
+  xdotool mousemove $((left + wide - 90)) $((top + high - 38)) sleep 0.3 click 1; sleep 3; save "$name-9-app-folder"
+  [ "$(xdotool search --onlyvisible --class slapfold 2>/dev/null | while read -r i; do xdotool getwindowname "$i"; done | grep -vc '^Slapfold')" -gt 0 ]
+  check "$name: a click in the window asks for a folder" $?
+  kill $app; sleep 1
   kill $player; wait $player 2>/dev/null; gio launch "$XDG_CONFIG_HOME/autostart/slapfold.desktop"
   sleep 3; player=$(pgrep -f "slapfold --player"); [ -n "$player" ]; check "$name: it starts at login" $?
   only_it "$spot"; check "$name: and plays again" $?

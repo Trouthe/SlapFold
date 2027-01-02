@@ -20,9 +20,9 @@ build() { # VERSION
   npx tauri build --config out/test.json
 }
 build 0.1.1
-cp $made/macos/*.tar.gz* $made/nsis/*.exe* out/new/ 2> /dev/null || true
+cp $made/macos/*.tar.gz* $made/nsis/*.exe* $made/appimage/*.AppImage* out/new/ 2> /dev/null || true
 build 0.1.0
-cp -R $made/macos/*.app $made/nsis/*.exe out/old/ 2> /dev/null || true
+cp -R $made/macos/*.app $made/nsis/*.exe $made/appimage/*.AppImage out/old/ 2> /dev/null || true
 
 file=$(ls out/new/* | grep -v '\.sig$')
 cp "$file" out/site/

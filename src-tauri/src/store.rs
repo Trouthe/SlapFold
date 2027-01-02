@@ -46,7 +46,7 @@ impl Entry {
 
     /// Gone again so soon that someone may have meant it. The folder stays plain, so nothing moves on it either.
     pub fn off(&self) -> bool {
-        self.lost() && !self.calm()
+        !self.calm() && self.lost()
     }
 }
 
@@ -130,7 +130,7 @@ impl Store {
     /// Stickers that something removed, such as a clean-up tool. One that goes twice within a day may
     /// well be unwanted, so it isn't counted again until someone asks for it.
     fn wiped(&self, which: impl Fn(&Entry) -> bool) -> Vec<String> {
-        self.list.folders.iter().filter(|e| which(e) && e.lost() && e.calm()).map(|e| e.id.clone()).collect()
+        self.list.folders.iter().filter(|e| which(e) && e.calm() && e.lost()).map(|e| e.id.clone()).collect()
     }
 
     fn put_wiped_back(&mut self, which: impl Fn(&Entry) -> bool) -> usize {

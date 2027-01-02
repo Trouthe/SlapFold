@@ -3,10 +3,11 @@
 const { readFileSync } = require("fs");
 const { basename } = require("path");
 
-// Which file each system updates itself with. For Linux, add: [/\.AppImage$/, ["linux-x86_64"]],
+// Which file each system updates itself with.
 const SYSTEMS = [
   [/\.app\.tar\.gz$/, ["darwin-aarch64", "darwin-x86_64"]],
   [/-setup\.exe$/, ["windows-x86_64"]],
+  [/\.AppImage$/, ["linux-x86_64"]],
 ];
 
 const [version, address, ...files] = process.argv.slice(2);
