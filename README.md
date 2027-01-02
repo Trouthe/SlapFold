@@ -57,7 +57,7 @@ Right-click any picture and choose **Make a folder sticker**. On Windows 11 it's
 Some clean-up tools do that. Slapfold puts it back when you open it, and moving stickers come back within seconds. If the same one disappears again that day, it stays off, in case you meant it. You can still press **Put back**.
 
 **Do stickers move on Linux?**<br>
-On the Cinnamon and MATE desktops, when they run on X11. Other desktops leave no way to do it, so your sticker stands still there, and the window tells you so. The XFCE desktop can't show folder icons of your own at all, but its file manager can from version 4.22.
+On the Cinnamon and MATE desktops, when they run on X11. Other desktops leave no way to do it, so your sticker stands still there, and the window tells you so. On XFCE, your sticker doesn't show on the desktop itself. Its file manager should show it from version 4.22 on, but we haven't been able to try that yet.
 
 **Can I go back?**<br>
 Yes. Click the small folder at the top of the window and press **Undo**. If the folder had a different icon before, that one comes back.

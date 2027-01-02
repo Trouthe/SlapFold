@@ -5,6 +5,8 @@
       "deb",
       "appimage"
     ],
+    "publisher": "Trouthe",
+    "longDescription": "Slapfold cuts out a picture, gives it a sticker edge or a shiny foil, and puts it on a folder.",
     "linux": {
       "deb": {
         "depends": [
@@ -15,7 +17,8 @@
         "files": {
           "/usr/share/kio/servicemenus/slapfold.desktop": "linux/kde-menu.desktop",
           "/usr/share/nemo/actions/slapfold.nemo_action": "linux/nemo-menu.nemo_action"
-        }
+        },
+        "section": "graphics"
       }
     }
   }
