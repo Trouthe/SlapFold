@@ -120,6 +120,9 @@ play_on() { # NAME DESKTOP
   only_it; check "$name: it moves in the new place, and nothing is left behind" $?
   save "$name-5-after"
 
+  rm "$cats/.directory"; gio set -t unset "$cats" metadata::custom-icon; sleep 1; wait_for 25 -gt 400
+  check "$name: a wiped sticker comes back" $?; sleep 2; only_it; check "$name: and moves again" $?
+
   xterm -geometry 300x80+0+0 >/dev/null 2>&1 & local cover=$!
   heard 10 "is covered"; check "$name: it notices a window on top" $?
   sleep 1; before=$(used); sleep 5; echo "      covered: $(($(used) - before)) hundredths of a second in 5 seconds"

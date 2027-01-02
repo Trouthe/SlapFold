@@ -287,6 +287,7 @@ struct Player {
     /// Not before this, so a busy desktop doesn't keep the player busy too.
     rested: Instant,
     mend: Instant,
+    mended: Instant,
     loud: bool,
 }
 
@@ -399,6 +400,10 @@ impl Player {
         }
         self.look = Some(Instant::now());
         self.rested = Instant::now() + (now.elapsed() * 5).max(ms(60));
+        // Perhaps something wiped it.
+        if self.icons.iter().any(|i| i.at.is_none()) {
+            self.mend = self.mend.min((now + ms(2000)).max(self.mended + ms(15_000)));
+        }
         // All of them gone, twice in a row: the icons must have changed their size.
         self.gone = if self.icons.iter().all(|i| i.at.is_none()) { self.gone + 1 } else { 0 };
         if self.gone == 1 {
@@ -520,9 +525,9 @@ impl Player {
             }
             let now = Instant::now();
             if self.mend <= now {
-                // Asking about a folder takes a moment here, so this isn't done often.
+                // Asking about a folder takes a moment here, so this is only done now and then.
                 Store::mend(|e| e.moves());
-                self.mend = now + ms(600_000);
+                (self.mend, self.mended) = (now + ms(600_000), now);
             }
             let mut next = [self.reload, self.search, self.look, Some(self.mend)].into_iter().flatten().min().unwrap_or(now);
             if self.desks.is_empty() {
@@ -634,6 +639,7 @@ pub fn run() {
         look: None,
         rested: now,
         mend: now + ms(15_000),
+        mended: now,
         loud,
     };
     if let Err(e) = p.play() {
