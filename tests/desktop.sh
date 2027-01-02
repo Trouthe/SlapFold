@@ -63,12 +63,15 @@ for n in 1 2; do screencapture -x -R $((${at%%,*} - 32)),$((${at##*, } - 32)),64
 ! cmp -s $out/1.bmp $out/2.bmp; check "and the sticker moves" $?; rm -f $out/[12].(png|bmp)
 
 # To macOS the player is Slapfold too, so it gets these requests and has to pass them on.
+hidden() { [[ $(lsappinfo info -only ApplicationType $(lsappinfo find pid=$(pgrep -f "slapfold --player"))) == *BackgroundOnly* ]] }
 windows() { pgrep -x slapfold | wc -l | tr -d ' ' }
 $out/click ask ~/Desktop/Picture.png; waitfor 10 zsh -c '[[ $(pgrep -x slapfold | wc -l) -eq 2 ]]'
 check "a right-click opens the window while stickers are moving" $?
 sleep 3; save mac-3-right-click-again
+hidden; check "only the window is in the Dock" $?
 open -a $app; open -a $app ~/Desktop/Picture.png; $out/click ask ~/Desktop/Picture.png; sleep 3
 [[ $(windows) -eq 2 ]]; check "asking again uses the same window" $?
+hidden; check "and the Dock still has just that one" $?
 pkill -f "MacOS/slapfold$"; sleep 1
 open -a $app; waitfor 10 zsh -c '[[ $(pgrep -x slapfold | wc -l) -eq 2 ]]'; check "opening the app shows its window while stickers are moving" $?
 pkill -f "MacOS/slapfold$"; sleep 1

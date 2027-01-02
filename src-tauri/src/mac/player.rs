@@ -644,8 +644,20 @@ define_class!(
     }
 );
 
+/// Being asked to open makes macOS treat the player as an ordinary app, with an icon in the Dock. This undoes that.
+fn stay_hidden() {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    if app.activationPolicy() != NSApplicationActivationPolicy::Prohibited {
+        // Going there directly isn't always allowed.
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Prohibited);
+    }
+}
+
 /// Brings the window to the front, or opens one. It gets these pictures, if there are any.
 pub fn to_window(paths: Vec<PathBuf>) {
+    stay_hidden();
     let Some(name) = NSBundle::mainBundle().bundleIdentifier() else { return };
     let me = std::process::id() as i32;
     let copies = NSRunningApplication::runningApplicationsWithBundleIdentifier(&name);
@@ -659,6 +671,7 @@ pub fn to_window(paths: Vec<PathBuf>) {
         // Waiting for it means that a second click finds the window this one opened.
         let _ = Command::new("/usr/bin/open").arg("-n").arg("-a").arg(app).args(paths).status();
     }
+    stay_hidden();
 }
 
 /// Calls `f` in the window whenever the player passes something on. The list is often empty.
